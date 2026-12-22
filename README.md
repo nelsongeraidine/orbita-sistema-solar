@@ -1,6 +1,6 @@
 # Órbita: o Sistema Solar em 3D
 
-Data de Atualização: 22-12-2026_Versão 1.00
+Data de Atualização: 22-12-2026_Versão 1.01
 
 Página interativa com o Sol, os oito planetas e 20 luas, com os planetas nas posições reais da data escolhida. Mostra
 também quanto tempo um sinal de rádio leva da Terra até cada planeta, na ida e na volta.
@@ -13,7 +13,9 @@ também quanto tempo um sinal de rádio leva da Terra até cada planeta, na ida 
 O que foi ajustado para caber na tela está em "Entenda a escala", na própria página.
 
 ## Como abrir
-Baixe o `index.html` e abra com dois cliques. Funciona sem internet. No Windows, com Python instalado, o
+No navegador: https://orbita-sistema-solar-3d.vercel.app/
+
+Sem internet: baixe o `index.html` e abra com dois cliques. No Windows, com Python instalado, o
 `abrir-orbita.bat` abre a página também no celular da mesma rede.
 
 ## Como gerar
