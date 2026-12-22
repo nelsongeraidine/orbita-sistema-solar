@@ -1,0 +1,10 @@
+# O site é só o index.html: o resto serve para gerá-lo
+referencias/
+src/
+vendor/
+ferramentas/
+CLAUDE.md
+PRD.md
+TODO.md
+README.md
+abrir-orbita.bat

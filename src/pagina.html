@@ -1,0 +1,2709 @@
+<!DOCTYPE html>
+<!-- Data de Atualização: 22-12-2026_Versão 1.06 -->
+<!-- Fonte da página. O index.html publicado é gerado a partir daqui por ferramentas/montar.mjs. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Órbita: o Sistema Solar em 3D</title>
+<meta name="description" content="O Sistema Solar em 3D com as posições reais dos planetas na data e dados da NASA e do JPL.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='16' rx='14' ry='6' fill='none' stroke='%237fe7c4' stroke-width='2' transform='rotate(-25 16 16)'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ffc766'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --fundo: #02030a;
+    --texto: #eef0f6;
+    --texto-2: #a9aec0;
+    --sinal: #7fe7c4;
+    --fonte: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font-family: var(--fonte); overflow: hidden; }
+  #palco { position: fixed; inset: 0; }
+  #palco canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* Bloco de título: é o primeiro conteúdo pintado (LCP) e aparece antes do 3D. */
+  #marca { position: fixed; top: 24px; left: 28px; z-index: 5; max-width: min(460px, 80vw); pointer-events: none; }
+  #marca::before { content: ''; position: absolute; inset: -60px -90px -50px -60px; z-index: -1; background: radial-gradient(closest-side, #02030ad9 35%, #02030a00); }
+  #marca h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: 0.01em; }
+  #marca p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--texto-2); }
+
+  #rotulos { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+  .rotulo {
+    position: absolute; left: 0; top: 0; padding: 3px 7px; min-height: 24px; border: 0; border-radius: 4px;
+    background: transparent; color: var(--texto-2); font: 500 12px var(--fonte); cursor: pointer;
+    pointer-events: auto; white-space: nowrap; transform: translate(-9999px, 0); text-shadow: 0 1px 3px #000;
+  }
+  .rotulo:hover, .rotulo:focus-visible { color: var(--texto); }
+  .rotulo:focus-visible { outline: 2px solid var(--sinal); outline-offset: 2px; }
+  body.focado:not(.trajeto) .rotulo { opacity: 0.55; }
+  .rotulo-lua {
+    position: absolute; left: 0; top: 0; color: var(--texto-2); font: 500 11px var(--fonte);
+    white-space: nowrap; transform: translate(-9999px, 0); text-shadow: 0 1px 3px #000;
+  }
+
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--sinal); outline-offset: 2px; }
+  .icone {
+    display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #ffffff24;
+    border-radius: 50%; background: #0b0f1ccc; cursor: pointer; flex: none;
+  }
+  .icone:hover { border-color: var(--sinal); color: var(--sinal); }
+  .icone svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .icone svg .cheio { fill: currentColor; stroke: none; }
+  .elo { padding: 0; border: 0; background: none; color: var(--sinal); font-size: 13px; cursor: pointer; pointer-events: auto; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Barra inferior: controles do tempo, astros e tela cheia. */
+  #barra {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: 1fr auto 1fr;
+    align-items: end; gap: 20px; padding: 40px 28px 16px; background: linear-gradient(#02030a00, #02030ae6 55%); pointer-events: none;
+  }
+  #barra > * { pointer-events: auto; }
+  #tempo { display: flex; align-items: center; gap: 12px; font-size: 12px; justify-self: start; }
+  #tempo label { color: var(--texto-2); }
+  #tempo output { min-width: 72px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #velocidade { width: 80px; accent-color: var(--sinal); cursor: pointer; }
+  #astros { display: flex; gap: 2px; min-height: 74px; list-style: none; margin: 0; padding: 0; }
+  #astros button {
+    display: grid; justify-items: center; gap: 3px; min-width: 62px; padding: 5px 4px 6px; border: 0; border-radius: 8px;
+    background: none; color: var(--texto-2); font-size: 11.5px; cursor: pointer; border-bottom: 2px solid transparent;
+  }
+  /* A coroa do Sol passa do quadro: a máscara evita a borda reta. */
+  #astros [data-id=sol] canvas { mask-image: radial-gradient(circle, #000 52%, transparent 70%); }
+  #astros button:hover { color: var(--texto); background: #ffffff0f; }
+  #astros button[aria-current=true] { color: var(--texto); border-bottom-color: var(--sinal); border-radius: 8px 8px 0 0; }
+  #astros canvas { width: 40px; height: 40px; }
+  #telacheia { justify-self: end; }
+
+  /* Ficha do astro */
+  #ficha {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 7; width: 356px; display: flex; flex-direction: column;
+    background: #060913f7; border-left: 1px solid #ffffff1f;
+  }
+  #ficha[hidden] { display: none; }
+  #ficha .topo { display: flex; align-items: center; gap: 8px; padding: 20px 22px 6px; }
+  #ficha .tipo { flex: 1; margin: 0; font-size: 12px; color: var(--sinal); }
+  #ficha .icone { width: 34px; height: 34px; }
+  #ficha .corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 0 22px 26px; scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; }
+  #ficha h2 { margin: 0; font-size: 40px; font-weight: 680; letter-spacing: -0.01em; line-height: 1.1; }
+  #ficha .descricao { margin: 10px 0 14px; font-size: 14px; line-height: 1.5; color: #d3d7e3; }
+  #ficha dl { margin: 0; font-size: 13px; }
+  #ficha dl > div { display: grid; grid-template-columns: 128px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid #ffffff17; }
+  #ficha dt { color: var(--texto-2); }
+  #ficha dd { margin: 0; font-weight: 620; font-variant-numeric: tabular-nums; }
+  #ficha dd small { display: block; font-weight: 400; font-size: 12px; color: var(--texto-2); }
+  #ficha h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 620; }
+  #comparar-tela { width: 100%; height: 130px; display: block; }
+  #ficha .nota { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--texto-2); }
+  #ficha a, .janela a { color: inherit; }
+
+  /* Janelas "Entenda a escala" e "Comparar astros" */
+  .janela {
+    width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 26px 28px; overflow-y: auto;
+    border: 1px solid #ffffff26; border-radius: 14px; background: #0a0e1a; color: var(--texto); font-size: 13.5px; line-height: 1.5;
+  }
+  .janela, #ficha .corpo { color-scheme: dark; }
+  .janela { scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; }
+  .janela::backdrop { background: #02030ab8; }
+  .janela header { display: flex; align-items: start; gap: 16px; }
+  .janela h2 { flex: 1; margin: 0; font-size: 22px; line-height: 1.25; }
+  .janela h3 { margin: 18px 0 6px; font-size: 14px; color: var(--sinal); font-weight: 620; }
+  .janela .colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  .janela ul { margin: 0; padding-left: 18px; color: #d3d7e3; }
+  .janela li { margin: 3px 0; }
+  .janela .teclas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; margin: 0; }
+  .janela .teclas div { display: grid; grid-template-columns: 74px 1fr; }
+  .janela .teclas dt { font-weight: 650; }
+  .janela .teclas dd { margin: 0; color: #d3d7e3; }
+  .janela .fontes { margin: 18px 0 0; font-size: 12.5px; color: var(--texto-2); }
+
+  #aviso {
+    position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 9; padding: 8px 14px; border-radius: 8px;
+    background: #0b0f1cf2; border: 1px solid #ffffff26; font-size: 13px; transition: opacity 0.3s; pointer-events: none;
+  }
+  #aviso[hidden] { display: none; }
+  body.sem-interface :is(#marca, #barra, #ficha, #rotulos) { visibility: hidden; }
+  body.sem-nomes #rotulos { visibility: hidden; }
+
+  /* Data e ações do topo */
+  #data { display: flex; align-items: center; gap: 6px; margin-top: 8px; pointer-events: none; }
+  #data > *, #acoes > * { pointer-events: auto; }
+  #data .icone { width: 30px; height: 30px; }
+  #data .icone svg { width: 14px; height: 14px; }
+  #data-campo {
+    height: 30px; padding: 0 8px; border: 1px solid #ffffff24; border-radius: 8px; background: #0b0f1ccc; color: var(--texto);
+    font: 600 13px var(--fonte); color-scheme: dark; font-variant-numeric: tabular-nums;
+  }
+  #hoje { margin-left: 6px; }
+  #acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
+  .botao {
+    min-height: 32px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 8px; background: #0b0f1ccc;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .botao:hover { border-color: var(--sinal); }
+  .botao[aria-pressed=true] { background: var(--sinal); border-color: var(--sinal); color: #04120d; }
+
+  /* Marca circular nos astros pequenos demais para aparecer; o nome some se bater em outro. */
+  .rotulo.marcado::before {
+    content: ''; position: absolute; left: 50%; top: -13px; width: 10px; height: 10px; margin-left: -5px;
+    border: 1.5px solid var(--cor); border-radius: 50%;
+  }
+  .rotulo.sem-texto:not(:hover, :focus-visible) { color: transparent; text-shadow: none; }
+
+  /* Sinal de rádio */
+  #sinal { margin: 0 0 14px; padding: 12px 0 14px; border-top: 1px solid #ffffff17; }
+  #sinal[hidden] { display: none; }
+  #ficha #sinal h3 { margin: 0 0 8px; }
+  #sinal .tempos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #sinal .tempos b { display: block; font-size: 21px; font-weight: 680; color: var(--sinal); font-variant-numeric: tabular-nums; }
+  #sinal .tempos span { font-size: 12px; color: var(--texto-2); }
+  #trilho { position: relative; display: flex; align-items: center; justify-content: space-between; margin: 12px 0 4px; }
+  #trilho::before { content: ''; position: absolute; left: 38px; right: 38px; top: 50%; border-top: 1px dashed #ffffff40; }
+  #trilho canvas { width: 32px; height: 32px; }
+  #trilho i {
+    position: absolute; left: 38px; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+    background: var(--sinal); box-shadow: 0 0 10px 2px #7fe7c499; opacity: 0;
+  }
+  #sinal .botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+  /* Comparador */
+  .janela select {
+    width: 100%; height: 38px; padding: 0 10px; border: 1px solid #ffffff33; border-radius: 8px; background: #11172a; color: var(--texto); font: 600 15px var(--fonte);
+  }
+  .janela .pares { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  #comparador-tela { display: block; width: 100%; height: 270px; margin-top: 8px; }
+  #comparador-frase { margin: 4px 0 12px; font-size: 15px; font-weight: 600; text-align: center; }
+  .janela table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  .janela :is(th, td) { padding: 7px 8px 7px 0; border-top: 1px solid #ffffff17; text-align: left; font-weight: 400; vertical-align: top; }
+  .janela tbody th { color: var(--texto-2); }
+  .janela td { font-weight: 620; font-variant-numeric: tabular-nums; }
+  .janela thead th { border-top: 0; font-weight: 650; }
+
+  #puxador { display: none; }
+
+  #carregando {
+    position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--fundo);
+    transition: opacity 0.6s ease;
+  }
+  #carregando.saindo { opacity: 0; pointer-events: none; }
+  #carregando .caixa { width: min(320px, 80vw); text-align: center; }
+  #carregando .nome { font-size: 30px; font-weight: 650; }
+  #carregando .nome span { color: var(--sinal); }
+  #carregando .barra { margin: 18px 0 10px; height: 3px; background: #ffffff1a; border-radius: 2px; overflow: hidden; }
+  #carregando .barra i { display: block; height: 100%; width: 0; background: var(--sinal); transition: width 0.25s ease; }
+  #carregando .etapa { font-size: 12px; color: var(--texto-2); min-height: 1.4em; }
+
+  @media (max-width: 640px) {
+    #marca { top: 14px; left: 16px; }
+    #marca h1 { font-size: 21px; }
+    #barra { grid-template-columns: 1fr auto; padding: 30px 14px 10px; gap: 6px 12px; }
+    #astros-nav { grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    #ficha { top: auto; left: 0; bottom: 142px; width: auto; border-left: 0; border-top: 1px solid #ffffff1f; border-radius: 14px 14px 0 0; }
+    #ficha .topo { padding: 12px 16px 2px; }
+    #ficha .corpo { padding: 0 16px 18px; display: flex; flex-direction: column; }
+    #ficha .corpo > * { flex: none; }
+    /* O sinal é o destaque da página: sobe para aparecer sem rolar. */
+    #ficha h2 { order: -2; }
+    #sinal { order: -1; margin: 8px 0 0; }
+    #ficha h2 { font-size: 28px; }
+    /* Com a ficha aberta sobra pouca tela: fica o aviso no botão "Entenda a escala". */
+    body.com-ficha #texto-escala { display: none; }
+    .janela { padding: 20px 18px; }
+    .janela .colunas, .janela .teclas { grid-template-columns: 1fr; }
+    #comparador-tela { height: 190px; }
+    body.com-ficha #marca h1 { display: none; }
+    body.com-ficha #data { margin-top: 0; }
+    /* Gaveta: a alça sobe, desce ou recolhe a ficha. */
+    #ficha { height: var(--gaveta, 40dvh); }
+    #ficha .topo { position: relative; padding-top: 22px; touch-action: none; }
+    #puxador { display: block; position: absolute; left: 0; right: 0; top: 0; height: 24px; padding: 0; border: 0; background: none; cursor: grab; }
+    #puxador::before { content: ''; display: block; width: 44px; height: 4px; margin: 9px auto 0; border-radius: 2px; background: #ffffff59; }
+  }
+  @media (min-width: 641px) { body.com-ficha #barra { right: 356px; } }
+  @media (min-width: 641px) and (max-width: 1300px) {
+    body.com-ficha #barra { grid-template-columns: 1fr auto; }
+    body.com-ficha #astros-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  }
+  @media (max-height: 480px) {
+    #marca { top: 14px; }
+    body.com-ficha #texto-escala { display: none; }
+  }
+  @media (min-width: 641px) and (max-width: 1100px) {
+    #barra { grid-template-columns: 1fr auto; }
+    #astros-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #aviso { transition: none; }
+    #carregando, #carregando .barra i { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="palco" aria-hidden="true"></div>
+
+<header id="marca">
+  <h1>Órbita</h1>
+  <p id="texto-escala">Tamanhos, distâncias e velocidades ajustados para caber na tela. Planetas nas posições reais da data.</p>
+  <div id="data" role="group" aria-label="Data das posições">
+    <button class="icone" id="mes-antes" type="button" aria-label="Voltar 30 dias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <input type="date" id="data-campo" min="1800-01-01" max="2049-12-31" aria-label="Data" required>
+    <button class="icone" id="mes-depois" type="button" aria-label="Avançar 30 dias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="elo" id="hoje" type="button">Hoje</button>
+  </div>
+  <div id="acoes">
+    <button class="botao" id="escala-real" type="button" aria-pressed="false">Escala real</button>
+    <button class="elo" id="abrir-comparador" type="button">Comparar astros</button>
+    <button class="elo" id="abrir-escala" type="button">Entenda a escala</button>
+  </div>
+</header>
+
+<div id="rotulos" role="group" aria-label="Astros"></div>
+
+<aside id="ficha" aria-labelledby="ficha-nome" hidden>
+  <div class="topo">
+    <button id="puxador" type="button" aria-label="Aumentar ou recolher a ficha"></button>
+    <p class="tipo" id="ficha-tipo"></p>
+    <button class="icone" id="anterior" type="button" aria-label="Astro anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="icone" id="proximo" type="button" aria-label="Próximo astro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="icone" id="fechar" type="button" aria-label="Fechar e voltar à visão geral"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="corpo" tabindex="0" role="region" aria-label="Dados do astro">
+    <h2 id="ficha-nome" aria-live="polite"></h2>
+    <p class="descricao" id="ficha-descricao"></p>
+    <section id="sinal" aria-labelledby="sinal-titulo" hidden>
+      <h3 id="sinal-titulo"></h3>
+      <div class="tempos">
+        <div><b id="sinal-ida"></b><span>só de ida</span></div>
+        <div><b id="sinal-volta"></b><span>ida e volta</span></div>
+      </div>
+      <div id="trilho" aria-hidden="true"><canvas width="96" height="96"></canvas><i></i><canvas width="96" height="96"></canvas></div>
+      <p class="nota" id="sinal-estado"></p>
+      <p class="nota" id="sinal-distancia"></p>
+      <div class="botoes">
+        <button class="botao" id="sinal-enviar" type="button">Enviar sinal</button>
+        <button class="botao" id="sinal-trajeto" type="button" aria-pressed="false">Ver trajeto</button>
+      </div>
+    </section>
+    <dl id="ficha-dados"></dl>
+    <h3 id="comparar-titulo"></h3>
+    <canvas id="comparar-tela" role="img"></canvas>
+    <p class="nota">Aqui os dois diâmetros estão na mesma escala.</p>
+    <p class="nota" id="nota-luas" hidden></p>
+    <p class="nota" id="ficha-fontes"></p>
+  </div>
+</aside>
+
+<nav id="barra" aria-label="Controles">
+  <div id="tempo">
+    <button class="icone" id="pausar" type="button" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="cheio" id="pausar-forma" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <label for="velocidade">Velocidade</label>
+    <input id="velocidade" type="range" min="0" max="5" step="1" value="2">
+    <output id="velocidade-valor" for="velocidade"></output>
+  </div>
+  <div id="astros-nav"><ul id="astros"></ul></div>
+  <button class="icone" id="telacheia" type="button" aria-label="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</nav>
+
+<dialog id="escala" class="janela" aria-labelledby="escala-titulo">
+  <header>
+    <h2 id="escala-titulo">O que é medida e o que é ilustração</h2>
+    <button class="icone" id="fechar-escala" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <div class="colunas">
+    <section>
+      <h3>Segue os dados</h3>
+      <ul>
+        <li>Números da ficha de cada astro</li>
+        <li>Distância e tempo do sinal de rádio: distância na data dividida pela velocidade da luz</li>
+        <li>Direção dos planetas e da Lua na data mostrada</li>
+        <li>Forma e inclinação das órbitas dos planetas</li>
+        <li>Direção dos eixos e sentido da rotação</li>
+        <li>Raio e opacidade relativa dos anéis de Saturno e Urano</li>
+        <li>Tamanho das luas em relação ao planeta, menos as que a ficha indica como ampliadas</li>
+        <li>Contorno dos continentes</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Foi ajustado</h3>
+      <ul>
+        <li>Na escala ilustrativa: planetas ampliados, com a diferença entre eles reduzida; o Sol, mais ainda</li>
+        <li>Na escala ilustrativa: distâncias até o Sol e das luas até os planetas, encurtadas</li>
+        <li>Pulso de rádio acelerado; a ficha mostra quantas vezes</li>
+        <li>Rotação e luas (menos a nossa) 20 vezes mais lentas que o calendário, ou mais nas velocidades altas</li>
+        <li>Posição das luas, menos a nossa, e a face com que cada planeta aparece, menos a Terra</li>
+        <li>Superfícies, nuvens e luzes noturnas: geradas por código, com relevo exagerado; não são mapas</li>
+        <li>Anéis de Urano alargados e clareados; sem isso, seriam invisíveis</li>
+        <li>Netuno mais azul que o real, com a mancha escura vista em 1989, que já sumiu</li>
+        <li>Estrelas sorteadas; só a faixa da Via Láctea está na direção certa</li>
+      </ul>
+    </section>
+  </div>
+  <p>Com o botão "Escala real", tamanhos e distâncias passam a seguir os dados. Quase tudo fica pequeno demais para ver:
+    os círculos marcam onde está cada astro, e clicar neles leva até lá.</p>
+  <h3>Atalhos do teclado</h3>
+  <dl class="teclas">
+    <div><dt>Espaço</dt><dd>pausar ou retomar</dd></div>
+    <div><dt>Esc</dt><dd>visão geral</dd></div>
+    <div><dt>0</dt><dd>Sol</dd></div>
+    <div><dt>1 a 8</dt><dd>Mercúrio a Netuno</dd></div>
+    <div><dt>← →</dt><dd>astro anterior ou próximo</dd></div>
+    <div><dt>+ −</dt><dd>aproximar ou afastar</dd></div>
+    <div><dt>O</dt><dd>linhas das órbitas</dd></div>
+    <div><dt>N</dt><dd>nomes</dd></div>
+    <div><dt>F</dt><dd>tela cheia</dd></div>
+    <div><dt>R</dt><dd>escala real ou ilustrativa</dd></div>
+    <div><dt>S</dt><dd>enviar sinal ao planeta aberto</dd></div>
+    <div><dt>C</dt><dd>comparar astros</dd></div>
+    <div><dt>T</dt><dd>voltar para hoje</dd></div>
+    <div><dt>H</dt><dd>ocultar ou mostrar a interface</dd></div>
+  </dl>
+  <p class="fontes" id="escala-fontes"></p>
+</dialog>
+<dialog id="comparador" class="janela" aria-labelledby="comparador-titulo">
+  <header>
+    <h2 id="comparador-titulo">Comparar astros</h2>
+    <button class="icone" id="fechar-comparador" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <div class="pares">
+    <select id="comparar-a" aria-label="Primeiro astro"></select>
+    <select id="comparar-b" aria-label="Segundo astro"></select>
+  </div>
+  <canvas id="comparador-tela" role="img"></canvas>
+  <p id="comparador-frase" aria-live="polite"></p>
+  <table id="comparador-dados"></table>
+  <p class="fontes" id="comparador-nota"></p>
+</dialog>
+<p id="aviso" role="status" hidden></p>
+
+<div id="carregando" role="status" aria-live="polite">
+  <div class="caixa">
+    <div class="nome">Órbita</div>
+    <div class="barra"><i id="progresso"></i></div>
+    <div class="etapa" id="etapa">Preparando a cena</div>
+  </div>
+</div>
+
+<script type="module">/*__THREE__*/</script>
+
+<script type="module">
+'use strict';
+const THREE = window.THREE;
+
+/*__EFEMERIDES__*/
+
+/*__DADOS__*/
+
+const CONTINENTES = '__CONTINENTES__';
+
+// ---------------------------------------------------------------------------------------
+// Qualidade: o celular recebe texturas menores e pixel ratio menor. A geração de superfícies
+// é o maior custo de GPU, e o pixel ratio o maior custo por quadro.
+// ---------------------------------------------------------------------------------------
+const movel = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
+const reduzMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const QUALIDADE = movel
+  ? { pixelRatio: Math.min(devicePixelRatio, 1.5), tex: 1024, estrelas: 3500, segmentos: 64, faixas: 16 }
+  : { pixelRatio: Math.min(devicePixelRatio, 2), tex: 2048, estrelas: 8000, segmentos: 96, faixas: 16 };
+
+const medicoes = { assar: [] };
+const elProgresso = document.getElementById('progresso');
+const elEtapa = document.getElementById('etapa');
+function progresso(frac, texto) {
+  elProgresso.style.width = `${Math.round(frac * 100)}%`;
+  if (texto) elEtapa.textContent = texto;
+}
+// Cede a vez ao navegador. Com a janela coberta ou em segundo plano o Chrome reduz o rAF a cerca
+// de 1 por segundo, e a geração levaria mais de um minuto; por isso há dois caminhos alternativos.
+const proximoQuadro = () => new Promise((r) => {
+  if (document.hidden) {
+    const canal = new MessageChannel(); // não sofre a limitação dos timers em segundo plano
+    canal.port1.onmessage = () => { canal.port1.close(); r(); };
+    canal.port2.postMessage(0);
+    return;
+  }
+  requestAnimationFrame(() => r());
+  setTimeout(r, 60);
+});
+
+// ---------------------------------------------------------------------------------------
+// Renderizador, cena e câmera
+// ---------------------------------------------------------------------------------------
+await proximoQuadro(); // o Three acabou de ser avaliado; o contexto WebGL fica para outra tarefa
+const renderer = new THREE.WebGLRenderer({ antialias: !movel, powerPreference: 'high-performance' });
+renderer.setPixelRatio(QUALIDADE.pixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+// Sem tone mapping: as paletas foram escolhidas em valores de tela, e o ACES as desbotava.
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.getElementById('palco').appendChild(renderer.domElement);
+
+await proximoQuadro(); // divide a montagem em tarefas curtas
+
+const cena = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 4000);
+const TAN_CAMERA = Math.tan(THREE.MathUtils.degToRad(22.5));
+const POSE_GERAL = { pos: new THREE.Vector3(), alvo: new THREE.Vector3(0, 0, 0) };
+// Em retrato a câmera recua até a órbita de Netuno caber na largura, com folga para o nome dele, e sobe, para usar a altura.
+function calcularPoseGeral() {
+  const retrato = innerWidth < innerHeight;
+  const dist = Math.max(196, (96 * 1.32) / (TAN_CAMERA * camera.aspect));
+  return POSE_GERAL.pos.set(0, retrato ? 1 : 82, retrato ? 1 : 178).setLength(dist);
+}
+camera.position.copy(calcularPoseGeral());
+
+const controles = new THREE.OrbitControls(camera, renderer.domElement);
+controles.enableDamping = true;
+controles.dampingFactor = 0.08;
+controles.minDistance = 8;
+controles.maxDistance = 900;
+controles.target.copy(POSE_GERAL.alvo);
+
+// ---------------------------------------------------------------------------------------
+// Escala ilustrativa. Cada órbita mantém a forma, a inclinação e a orientação reais e só é
+// multiplicada por um fator próprio, para que todas caibam na tela. Os raios seguem uma
+// potência 0,45 do diâmetro real: preserva a ordem e a diferença entre astros sem que Júpiter
+// esconda os vizinhos. O Sol tem tamanho fixo menor que o dessa regra, senão engoliria
+// Mercúrio. Tudo isso é avisado na interface.
+// ---------------------------------------------------------------------------------------
+const ORBITA_VISUAL = { mercurio: 14, venus: 19.5, terra: 25.5, marte: 32, jupiter: 47, saturno: 66, urano: 82, netuno: 96 };
+const RAIO_SOL = 6.5;
+const raioVisual = (a) => (a.id === 'sol' ? RAIO_SOL : 1.6 * Math.pow(a.diametro / 12756, 0.45));
+// Rotação desacelerada em relação às órbitas: com 1 dia por segundo a Terra daria uma volta
+// por segundo, rápido demais para ver a superfície.
+const FATOR_GIRO = 1 / 20;
+const COR_ORBITA = { mercurio: 0x9a9a9a, venus: 0xd8b56a, terra: 0x5b9be0, marte: 0xd0704a, jupiter: 0xc9a27a, saturno: 0xe0c98f, urano: 0x86d3d6, netuno: 0x5a7bea };
+const COR_BASE = { sol: 0xffd27a, mercurio: 0x8c8782, venus: 0xd9bf8a, terra: 0x3f6fae, marte: 0xb5603a, jupiter: 0xc8a27c, saturno: 0xdcc58f, urano: 0x93d6d8, netuno: 0x4f6fe0 };
+
+// Eclíptica J2000 (x para o equinócio, z para o norte) para o Three (y para cima).
+const eclParaCena = (p, s, alvo = new THREE.Vector3()) => alvo.set(p.x * s, p.z * s, -p.y * s);
+
+const estado = {
+  jd: Math.min(Math.max(Efemerides.jdDeData(new Date()), Efemerides.JD_MIN), Efemerides.JD_MAX),
+  jdReferencia: 0,
+  giroDias: 0, // relógio das rotações e luas ilustrativas
+  diasPorSegundo: 1,
+  pausado: reduzMovimento,
+  foco: null,
+  trajeto: false, // câmera mostra a Terra e o planeta em foco, não só o planeta
+  escala: 0, // 0 = ilustrativa, 1 = real
+  escalaAlvo: 0,
+  voo: null
+};
+estado.jdReferencia = estado.jd;
+
+// ---------------------------------------------------------------------------------------
+// GLSL comum. Ruído de gradiente 3D e fbm escritos aqui (sem bibliotecas). As superfícies
+// usam ruído 3D na direção do ponto da esfera, assim não há costura nem pinçamento nos polos.
+// ---------------------------------------------------------------------------------------
+const GLSL_COMUM = /* glsl */`
+vec3 hashGrad(vec3 p) {
+  p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
+  return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+float ruido(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float n000 = dot(hashGrad(i), f);
+  float n100 = dot(hashGrad(i + vec3(1.0, 0.0, 0.0)), f - vec3(1.0, 0.0, 0.0));
+  float n010 = dot(hashGrad(i + vec3(0.0, 1.0, 0.0)), f - vec3(0.0, 1.0, 0.0));
+  float n110 = dot(hashGrad(i + vec3(1.0, 1.0, 0.0)), f - vec3(1.0, 1.0, 0.0));
+  float n001 = dot(hashGrad(i + vec3(0.0, 0.0, 1.0)), f - vec3(0.0, 0.0, 1.0));
+  float n101 = dot(hashGrad(i + vec3(1.0, 0.0, 1.0)), f - vec3(1.0, 0.0, 1.0));
+  float n011 = dot(hashGrad(i + vec3(0.0, 1.0, 1.0)), f - vec3(0.0, 1.0, 1.0));
+  float n111 = dot(hashGrad(i + vec3(1.0, 1.0, 1.0)), f - vec3(1.0, 1.0, 1.0));
+  return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+             mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+}
+float fbm(vec3 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 6; i++) { s += a * ruido(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; }
+  return s;
+}
+float fbm4(vec3 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * ruido(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; }
+  return s;
+}
+// Mesmo mapeamento UV da SphereGeometry do Three: u=0,5 aponta para +X local, o polo é +Y.
+vec3 direcaoDeUv(vec2 uv) {
+  float phi = uv.x * 6.28318530718;
+  float theta = (1.0 - uv.y) * 3.14159265359;
+  return vec3(-cos(phi) * sin(theta), cos(theta), sin(phi) * sin(theta));
+}
+float faixa(float x, float a, float b, float s) { return smoothstep(a - s, a + s, x) * (1.0 - smoothstep(b - s, b + s, x)); }
+float regiao(vec2 p, vec2 c, vec2 r) { return 1.0 - smoothstep(0.75, 1.25, length((p - c) / r)); }
+// Uma camada de crateras: altura (x) e material claro ejetado (y). Cada célula de um grid 3D tem
+// uma cratera sorteada; como o centro fica no miolo da célula, bastam 8 vizinhas em vez de 27.
+vec2 crateras(vec3 p, float densidade) {
+  vec3 base = ceil(p - 1.25);
+  vec2 soma = vec2(0.0);
+  for (int i = 0; i < 8; i++) {
+    vec3 cel = base + vec3(mod(float(i), 2.0), mod(floor(float(i) / 2.0), 2.0), floor(float(i) / 4.0));
+    vec3 s1 = hashGrad(cel) * 0.5 + 0.5;
+    vec3 s2 = hashGrad(cel + 31.7) * 0.5 + 0.5;
+    float r = 0.12 + 0.36 * s2.x * s2.x;
+    float x = length(p - (cel + 0.25 + 0.5 * s1)) / r;
+    float existe = step(s2.y, densidade);
+    float cava = -(1.0 - smoothstep(0.0, 1.0, x)) * 0.75;
+    float aro = exp(-pow((x - 1.0) / 0.16, 2.0)) * 0.30;
+    soma.x += existe * (cava + aro) * r;
+    soma.y += existe * step(0.72, s2.z) * exp(-x * 1.1);
+  }
+  return soma;
+}
+vec3 paraSRGB(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
+`;
+
+// ---------------------------------------------------------------------------------------
+// Geração de superfícies em textura ("assar"). Cada superfície é desenhada uma vez num
+// render target, em faixas horizontais, uma por quadro, para que nenhum quadro carregue o
+// custo inteiro. O shader é compilado antes, de forma assíncrona, para não travar a thread.
+// ---------------------------------------------------------------------------------------
+const cenaAssar = new THREE.Scene();
+const cameraAssar = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quadAssar = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+quadAssar.frustumCulled = false;
+cenaAssar.add(quadAssar);
+const VERT_ASSAR = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+// comRelevo: a altura vai no canal alfa e precisa de meia precisão (16 bits); com 8 bits as
+// encostas suaves viram degraus visíveis quando a luz é rasante.
+// Os shaders de geração começam a compilar todos no início, em paralelo no driver, em vez de um a
+// cada vez de astro. Só pesa na primeira visita: depois o navegador os guarda em cache.
+const receitas = new Map(); // fragment shader -> material já em compilação
+function materialAssar(frag) {
+  if (!receitas.has(frag)) {
+    receitas.set(frag, new THREE.ShaderMaterial({
+      vertexShader: VERT_ASSAR, fragmentShader: GLSL_COMUM + frag, uniforms: {},
+      depthTest: false, depthWrite: false, toneMapped: false
+    }));
+  }
+  return receitas.get(frag);
+}
+// Espera a fila da GPU esvaziar sem travar a página: a primeira chamada síncrona depois da geração
+// (o Three lê o registro do programa) ficava até 190 ms parada esperando por ela.
+async function esperarGpu() {
+  const gl = renderer.getContext();
+  const cerca = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!cerca) return;
+  gl.flush();
+  const limite = performance.now() + 5000; // contexto perdido nunca sinaliza
+  while (gl.getSyncParameter(cerca, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < limite) await new Promise((r) => setTimeout(r, 10));
+  gl.deleteSync(cerca);
+}
+async function adiantarCompilacao(frags) {
+  const alvo = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  for (const frag of frags) {
+    quadAssar.material = materialAssar(frag);
+    renderer.setRenderTarget(alvo); // mesma chave de programa da geração; ver assar()
+    renderer.compile(cenaAssar, cameraAssar);
+    renderer.setRenderTarget(null);
+    await proximoQuadro();
+  }
+  alvo.dispose();
+}
+
+async function assar(nome, frag, uniforms, largura, altura, comRelevo = false) {
+  const t0 = performance.now();
+  const alvo = new THREE.WebGLRenderTarget(largura, altura, {
+    depthBuffer: false, generateMipmaps: true, type: comRelevo ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+    wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4
+  });
+  const mat = materialAssar(frag);
+  Object.assign(mat.uniforms, uniforms);
+  mat.uniformsNeedUpdate = true;
+  quadAssar.material = mat;
+  // O Three inclui o espaço de cor do destino na chave do programa. Compilar com o destino já
+  // selecionado evita uma segunda compilação, síncrona, na primeira faixa.
+  renderer.setRenderTarget(alvo);
+  const compilado = renderer.compileAsync(cenaAssar, cameraAssar);
+  renderer.setRenderTarget(null);
+  await compilado;
+  // Mipmaps só na última faixa: refazê-los a cada uma seria trabalho jogado fora.
+  alvo.texture.mipmapsAutoUpdate = false;
+  const faixas = Math.max(4, Math.round((QUALIDADE.faixas * largura) / QUALIDADE.tex));
+  let maiorFaixa = 0;
+  for (let i = 0; i < faixas; i++) {
+    const y0 = Math.floor((altura * i) / faixas);
+    const y1 = Math.floor((altura * (i + 1)) / faixas);
+    alvo.scissor.set(0, y0, largura, y1 - y0);
+    alvo.scissorTest = true;
+    alvo.texture.mipmapsAutoUpdate = i === faixas - 1;
+    const tf = performance.now();
+    renderer.setRenderTarget(alvo);
+    renderer.render(cenaAssar, cameraAssar);
+    renderer.setRenderTarget(null);
+    maiorFaixa = Math.max(maiorFaixa, performance.now() - tf);
+    await proximoQuadro();
+  }
+  alvo.scissorTest = false;
+  receitas.delete(frag);
+  mat.dispose();
+  medicoes.assar.push({ nome, ms: Math.round(performance.now() - t0), maiorFaixaMs: +maiorFaixa.toFixed(1), largura, altura });
+  return alvo.texture;
+}
+
+// Textura de 1x1 para ocupar os samplers até a superfície ficar pronta. Assim os materiais
+// finais compilam já no início e a troca de textura depois não recompila nada.
+function texturaCor(hex) {
+  const c = new THREE.Color(hex);
+  const t = new THREE.DataTexture(new Uint8Array([
+    Math.round(Math.pow(c.r, 1 / 2.2) * 255), Math.round(Math.pow(c.g, 1 / 2.2) * 255), Math.round(Math.pow(c.b, 1 / 2.2) * 255), 255
+  ]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+}
+const TEX_PRETA = texturaCor(0x000000);
+
+// ---------------------------------------------------------------------------------------
+// Materiais dos astros
+// ---------------------------------------------------------------------------------------
+// Dá ao material a câmera e o Sol relativos ao centro do astro. A conta é feita aqui, em 64 bits.
+const _centro = new THREE.Vector3();
+function luzRelativa(malha) {
+  const u = malha.material.uniforms;
+  u.uCam = { value: new THREE.Vector3() };
+  u.uSol = { value: new THREE.Vector3() };
+  malha.onBeforeRender = (r, c, cam) => {
+    _centro.setFromMatrixPosition(malha.matrixWorld);
+    u.uCam.value.setFromMatrixPosition(cam.matrixWorld).sub(_centro);
+    u.uSol.value.copy(_centro).negate();
+    malha.material.uniformsNeedUpdate = true;
+  };
+  return malha;
+}
+const VERT_ASTRO = /* glsl */`
+varying vec2 vUv;
+varying vec3 vNormalW;
+varying vec3 vPosW;
+#ifdef RELEVO
+varying vec3 vEixo;
+#endif
+// vPosW parte do centro do astro, não da origem: na escala real o raio de um planeta é milhares de
+// vezes menor que a distância até o Sol, e a diferença se perderia nos 32 bits da GPU.
+void main() {
+  vUv = uv;
+#ifdef RELEVO
+  vEixo = mat3(modelMatrix) * vec3(0.0, 1.0, 0.0);
+#endif
+  vPosW = mat3(modelMatrix) * position;
+  vNormalW = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+// Planeta iluminado pelo Sol na origem. Defines ligam os extras da Terra e de Saturno.
+const FRAG_PLANETA = /* glsl */`
+uniform vec3 uCam; // câmera e Sol vistos do centro do astro
+uniform vec3 uSol;
+uniform sampler2D uMapa;
+uniform float uEnvolve;
+uniform float uLuz;
+uniform float uAmbiente;
+uniform vec3 uTinta;
+#ifdef RELEVO
+uniform float uRelevo;
+varying vec3 vEixo;
+#endif
+#ifdef ATMOSFERA
+uniform vec3 uCorBorda;
+#endif
+#ifdef TERRA
+uniform sampler2D uExtra;
+uniform sampler2D uNuvens;
+uniform float uDeslocNuvens;
+#endif
+#ifdef SOMBRA_ANEIS
+uniform sampler2D uAneis;
+uniform vec3 uNormalAnel;
+uniform float uRaioPlaneta;
+uniform vec2 uLimitesAnel;
+#endif
+varying vec2 vUv;
+varying vec3 vNormalW;
+varying vec3 vPosW;
+void main() {
+  vec3 N = normalize(vNormalW);
+  vec3 L = normalize(uSol - vPosW);
+  vec3 V = normalize(uCam - vPosW);
+  vec4 mapa = texture2D(uMapa, vUv);
+#ifdef RELEVO
+  // Inclina a normal pela altura gravada no alfa: as crateras ganham sombra perto do terminador.
+  vec2 px = 1.0 / vec2(textureSize(uMapa, 0));
+  vec3 Tg = cross(normalize(vEixo), N);
+  float senTheta = max(length(Tg), 0.05);
+  Tg /= senTheta;
+  float du = texture2D(uMapa, vUv + vec2(px.x, 0.0)).a - texture2D(uMapa, vUv - vec2(px.x, 0.0)).a;
+  float dv = texture2D(uMapa, vUv + vec2(0.0, px.y)).a - texture2D(uMapa, vUv - vec2(0.0, px.y)).a;
+  N = normalize(N - uRelevo * (Tg * du / (2.0 * px.x * 6.28318 * senTheta) + cross(N, Tg) * dv / (2.0 * px.y * 3.14159)));
+#endif
+  float ndl = dot(N, L);
+  // Iluminação "envolvente": nos gigantes gasosos a luz atravessa um pouco a borda.
+  float dif = max((ndl + uEnvolve) / (1.0 + uEnvolve), 0.0);
+  vec3 albedo = pow(mapa.rgb * uTinta, vec3(2.2));
+  float sombra = 1.0;
+#ifdef SOMBRA_ANEIS
+  float den = dot(L, uNormalAnel);
+  if (abs(den) > 1e-4) {
+    float t = dot(-vPosW, uNormalAnel) / den;
+    if (t > 0.0) {
+      float r = length(vPosW + L * t) / uRaioPlaneta;
+      float k = (r - uLimitesAnel.x) / (uLimitesAnel.y - uLimitesAnel.x);
+      if (k > 0.0 && k < 1.0) sombra *= 1.0 - 0.85 * texture2D(uAneis, vec2(k, 0.5)).a;
+    }
+  }
+#endif
+  vec3 cor = albedo * (dif * sombra * uLuz + uAmbiente);
+#ifdef ATMOSFERA
+  cor += uCorBorda * pow(1.0 - max(dot(N, V), 0.0), 3.0) * smoothstep(-0.2, 0.5, ndl) * uLuz;
+#endif
+#ifdef TERRA
+  vec4 extra = texture2D(uExtra, vUv);
+  float nuvem = texture2D(uNuvens, vUv + vec2(uDeslocNuvens, 0.0)).r;
+  cor *= 1.0 - 0.45 * nuvem * step(0.0, ndl);
+  // Brilho do Sol no oceano.
+  vec3 H = normalize(L + V);
+  cor += vec3(1.0, 0.9, 0.75) * (pow(max(dot(N, H), 0.0), 260.0) * 0.38 + pow(max(dot(N, H), 0.0), 40.0) * 0.05) * extra.g * (1.0 - nuvem) * dif * uLuz;
+  // Luzes das cidades só do lado da noite.
+  float noite = 1.0 - smoothstep(-0.18, 0.08, ndl);
+  cor += vec3(1.0, 0.72, 0.38) * extra.r * noite * (1.0 - 0.7 * nuvem) * 1.6;
+  // Espalhamento na borda do lado iluminado.
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  cor += vec3(0.30, 0.55, 1.0) * fres * smoothstep(-0.25, 0.5, ndl) * 0.45 * uLuz;
+#endif
+  gl_FragColor = vec4(cor, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+function materialPlaneta(astro, defines = {}) {
+  // Sem superfície ainda: 1x1 na cor base. O alfa constante faz o relevo ser nulo até a troca.
+  const gasoso = ['jupiter', 'saturno', 'urano', 'netuno'].includes(astro.id);
+  const uniforms = {
+    uMapa: { value: texturaCor(COR_BASE[astro.id] ?? 0x9a9691) },
+    uEnvolve: { value: gasoso ? 0.12 : 0.03 },
+    uLuz: { value: 1.12 },
+    uAmbiente: { value: 0.012 },
+    uTinta: { value: new THREE.Color(1, 1, 1) }
+  };
+  if ('RELEVO' in defines) uniforms.uRelevo = { value: 1 };
+  if ('ATMOSFERA' in defines) uniforms.uCorBorda = { value: new THREE.Vector3() };
+  if ('TERRA' in defines) Object.assign(uniforms, { uExtra: { value: TEX_PRETA }, uNuvens: { value: TEX_PRETA }, uDeslocNuvens: { value: 0 } });
+  if ('SOMBRA_ANEIS' in defines) {
+    Object.assign(uniforms, {
+      uAneis: { value: TEX_PRETA }, uNormalAnel: { value: new THREE.Vector3(0, 1, 0) },
+      uRaioPlaneta: { value: 1 }, uLimitesAnel: { value: new THREE.Vector2(1.2, 2.3) }
+    });
+  }
+  return new THREE.ShaderMaterial({ vertexShader: VERT_ASTRO, fragmentShader: FRAG_PLANETA, uniforms, defines });
+}
+
+// Sol: animado a cada quadro, mas barato. A granulação vem de uma textura gerada uma vez;
+// o movimento é o deslizar de duas camadas dela em velocidades diferentes.
+const FRAG_SOL = /* glsl */`
+uniform vec3 uCam; // câmera e Sol vistos do centro do astro
+uniform vec3 uSol;
+uniform sampler2D uGranulos;
+uniform float uTempo;
+varying vec2 vUv;
+varying vec3 vNormalW;
+varying vec3 vPosW;
+void main() {
+  vec3 N = normalize(vNormalW);
+  vec3 V = normalize(uCam - vPosW);
+  float mu = clamp(dot(N, V), 0.0, 1.0);
+  vec4 a = texture2D(uGranulos, vUv + vec2(uTempo * 0.0016, 0.0));
+  vec4 b = texture2D(uGranulos, vUv * vec2(1.0, 1.0) + vec2(-uTempo * 0.0011, 0.013));
+  float pulso = 0.5 + 0.5 * sin(uTempo * 0.35 + a.b * 6.2831);
+  float gran = mix(a.r, b.r, pulso);
+  float manchas = max(a.g, 0.0);
+  // Escurecimento do limbo: a borda do disco é mais fria e mais escura.
+  float limbo = pow(mu, 0.5);
+  float calor = clamp(gran * 0.95 + 0.30 * limbo - 0.12, 0.0, 1.0);
+  vec3 cor = mix(vec3(0.88, 0.40, 0.09), vec3(1.0, 0.90, 0.62), calor);
+  cor = mix(cor, vec3(0.42, 0.14, 0.03), manchas * 0.7);
+  cor += vec3(0.10, 0.09, 0.06) * a.a;
+  // Cor já em sRGB e sem tone mapping: o ACES dessatura altas luzes e deixava o disco branco.
+  gl_FragColor = vec4(cor * (0.66 + 0.34 * limbo), 1.0);
+}`;
+
+// Coroa: um quadrado voltado para a câmera, somado à imagem (aditivo), com raios que mudam
+// devagar. O próprio Sol tapa o centro.
+const VERT_COROA = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const FRAG_COROA = /* glsl */`
+uniform float uTempo;
+uniform float uEscala;
+varying vec2 vUv;
+void main() {
+  vec2 p = (vUv - 0.5) * uEscala;
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float raios = 0.0;
+  raios += ruido(vec3(cos(ang) * 3.0, sin(ang) * 3.0, uTempo * 0.05)) * 0.6;
+  raios += ruido(vec3(cos(ang) * 9.0, sin(ang) * 9.0, uTempo * 0.09 + 4.0)) * 0.4;
+  float halo = exp(-(r - 1.0) * 2.6) * 0.85 + exp(-(r - 1.0) * 0.7) * 0.22;
+  float coroa = halo * (0.75 + 0.9 * max(raios, -0.2)) * smoothstep(0.90, 0.99, r);
+  float borda = 1.0 - smoothstep(0.0, 1.0, r / (uEscala * 0.5));
+  vec3 cor = mix(vec3(1.0, 0.55, 0.18), vec3(1.0, 0.85, 0.6), exp(-(r - 1.0) * 1.5));
+  gl_FragColor = vec4(cor * coroa * borda * 0.9, 1.0); // sRGB direto, como o disco
+}`;
+
+// Atmosfera da Terra: casca um pouco maior, vista por dentro, que brilha perto do limbo.
+const FRAG_ATMOSFERA = /* glsl */`
+uniform vec3 uCam; // câmera e Sol vistos do centro do astro
+uniform vec3 uSol;
+varying vec2 vUv;
+varying vec3 vNormalW;
+varying vec3 vPosW;
+void main() {
+  vec3 N = normalize(vNormalW);
+  vec3 V = normalize(uCam - vPosW);
+  vec3 L = normalize(uSol);
+  float borda = pow(smoothstep(0.0, 0.42, -dot(N, V)), 2.0);
+  float luz = smoothstep(-0.35, 0.45, dot(N, L));
+  vec3 cor = vec3(0.32, 0.58, 1.0) * borda * luz * 0.75;
+  gl_FragColor = vec4(cor, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+// Nuvens da Terra em casca própria, para terem paralaxe sobre a superfície.
+const FRAG_NUVENS = /* glsl */`
+uniform vec3 uCam; // câmera e Sol vistos do centro do astro
+uniform vec3 uSol;
+uniform sampler2D uNuvens;
+uniform float uDeslocNuvens;
+varying vec2 vUv;
+varying vec3 vNormalW;
+varying vec3 vPosW;
+void main() {
+  vec3 N = normalize(vNormalW);
+  vec3 L = normalize(uSol - vPosW);
+  float a = texture2D(uNuvens, vUv + vec2(uDeslocNuvens, 0.0)).r;
+  float dif = max((dot(N, L) + 0.05) / 1.05, 0.0);
+  gl_FragColor = vec4(vec3(1.0) * (dif * 1.02 + 0.004), a * 0.95);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+// Anéis de Saturno: perfil radial da NASA numa textura de uma linha. A sombra do planeta é
+// calculada por raio até o Sol; o lado não iluminado recebe só a luz que atravessa o anel.
+const VERT_ANEL = /* glsl */`
+varying vec3 vPosL;
+varying vec3 vPosW;
+void main() {
+  vPosL = position;
+  vPosW = mat3(modelMatrix) * position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const FRAG_ANEL = /* glsl */`
+uniform vec3 uCam; // câmera e Sol vistos do centro do astro
+uniform vec3 uSol;
+uniform sampler2D uAneis;
+uniform vec2 uLimites;
+uniform float uRaioPlaneta;
+uniform vec3 uNormalAnel;
+varying vec3 vPosL;
+varying vec3 vPosW;
+void main() {
+  float k = (length(vPosL.xy) - uLimites.x) / (uLimites.y - uLimites.x);
+  if (k < 0.0 || k > 1.0) discard;
+  vec4 t = texture2D(uAneis, vec2(k, 0.5));
+  if (t.a < 0.01) discard;
+  vec3 L = normalize(uSol - vPosW);
+  vec3 V = normalize(uCam - vPosW);
+  // Sombra do planeta: o raio do ponto até o Sol cruza a esfera?
+  vec3 oc = -vPosW;
+  float b = dot(oc, L);
+  float d2 = dot(oc, oc) - b * b;
+  float r2 = uRaioPlaneta * uRaioPlaneta;
+  float sombra = b > 0.0 ? smoothstep(r2 * 0.92, r2 * 1.02, d2) : 1.0;
+  bool mesmoLado = sign(dot(L, uNormalAnel)) == sign(dot(V, uNormalAnel));
+  float luz = mesmoLado ? 1.0 : (0.12 + 0.55 * (1.0 - t.a));
+  vec3 cor = pow(t.rgb, vec3(2.2)) * luz * sombra * 1.15 + pow(t.rgb, vec3(2.2)) * 0.01;
+  gl_FragColor = vec4(cor, t.a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+// ---------------------------------------------------------------------------------------
+// Shaders de geração (assados uma vez)
+// ---------------------------------------------------------------------------------------
+const ASSAR_SOL = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  // Granulação: células com bordas escuras, em duas escalas.
+  float g1 = ruido(d * 70.0);
+  float g2 = ruido(d * 150.0 + 3.0);
+  float gran = 0.55 + 0.45 * (0.30 - abs(g1)) + 0.22 * g2 + 1.1 * fbm(d * 5.0 + fbm4(d * 9.0));
+  // Manchas solares concentradas em faixas de latitude média, como no ciclo real.
+  float lat = abs(d.y);
+  float faixaManchas = smoothstep(0.12, 0.22, lat) * (1.0 - smoothstep(0.42, 0.55, lat));
+  float m = fbm4(d * 6.0 + 11.0);
+  m += 0.10 * ruido(d * 40.0); // contorno irregular
+  float manchas = smoothstep(0.255, 0.30, m) * faixaManchas;
+  // Fáculas: regiões claras em volta das manchas.
+  float faculas = smoothstep(0.16, 0.26, m) * faixaManchas * (1.0 - manchas);
+  gl_FragColor = vec4(clamp(gran, 0.0, 1.0), manchas, fract(fbm4(d * 4.0) * 3.0), faculas);
+}`;
+
+const ASSAR_JUPITER = /* glsl */`
+varying vec2 vUv;
+uniform vec2 uMancha;
+vec2 girar(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float lon = atan(d.z, -d.x);
+  // Turbulência: deformação forte na direção norte-sul, suave na leste-oeste, o que gera as
+  // faixas alongadas e os redemoinhos nas bordas das faixas.
+  vec3 q = vec3(d.x * 2.2, d.y * 9.0, d.z * 2.2);
+  float w1 = fbm(q + vec3(0.0, 0.0, 1.3));
+  float w2 = fbm(q * 2.1 + vec3(5.2, 1.3, 2.8) + w1 * 1.5);
+  float latD = lat + w2 * 5.5 + fbm4(d * 18.0) * 1.2;
+  // Grande Mancha Vermelha: vórtice elíptico na borda sul do cinturão equatorial sul.
+  vec2 rel = vec2((lon - uMancha.x) * cos(radians(uMancha.y)), radians(lat - uMancha.y));
+  rel.x = mod(rel.x + 3.14159, 6.28318) - 3.14159;
+  vec2 e = rel / vec2(0.135, 0.065);
+  float re = length(e);
+  float vort = exp(-re * re * 1.2);
+  vec2 rg = girar(rel, vort * 4.0);
+  float detalheMancha = fbm(vec3(rg * 14.0, 2.0));
+  if (re < 2.4) latD += (detalheMancha * 3.0) * smoothstep(2.4, 1.0, re);
+
+  vec3 creme = vec3(0.92, 0.86, 0.75);
+  vec3 ocre = vec3(0.84, 0.70, 0.52);
+  vec3 marrom = vec3(0.60, 0.42, 0.30);
+  vec3 marromEsc = vec3(0.46, 0.32, 0.23);
+  vec3 polar = vec3(0.56, 0.52, 0.48);
+  vec3 c = creme;
+  c = mix(c, ocre, faixa(latD, -6.0, 6.0, 2.5) * 0.55);
+  c = mix(c, marrom, faixa(latD, 7.0, 17.0, 1.6));
+  c = mix(c, ocre, faixa(latD, 17.0, 23.0, 1.5) * 0.25);
+  c = mix(c, marromEsc, faixa(latD, 23.5, 29.5, 1.3) * 0.75);
+  c = mix(c, marrom, faixa(latD, 35.0, 40.0, 1.5) * 0.45);
+  c = mix(c, marrom, faixa(latD, -20.0, -7.5, 1.6));
+  c = mix(c, marromEsc, faixa(latD, -33.0, -27.0, 1.4) * 0.7);
+  c = mix(c, marrom, faixa(latD, -42.0, -37.0, 1.5) * 0.45);
+  c = mix(c, polar, smoothstep(44.0, 66.0, abs(latD)));
+  // Estrias finas ao longo das faixas.
+  float estrias = fbm(vec3(d.x * 3.0, d.y * 60.0, d.z * 3.0) + w1 * 2.0);
+  c *= 0.86 + 0.32 * estrias;
+  // Cor da mancha, com anel externo mais claro.
+  vec3 corMancha = mix(vec3(0.76, 0.36, 0.22), vec3(0.85, 0.52, 0.35), detalheMancha + 0.5);
+  c = mix(c, corMancha, smoothstep(1.05, 0.55, re));
+  c = mix(c, creme * 0.95, faixa(re, 1.05, 1.35, 0.12) * 0.55);
+  // Ovais brancas ao sul, perto de -33 graus.
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 r2 = vec2(lon - (-2.6 + fi * 1.21), radians(lat + 33.5));
+    r2.x = mod(r2.x + 3.14159, 6.28318) - 3.14159;
+    float o = length(r2 / vec2(0.04, 0.022));
+    c = mix(c, vec3(0.95, 0.93, 0.88), smoothstep(1.0, 0.4, o) * 0.85);
+  }
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+const ASSAR_SATURNO = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float lon = atan(d.z, -d.x);
+  vec3 q = vec3(d.x * 2.0, d.y * 10.0, d.z * 2.0);
+  float w = fbm(q + fbm4(q * 1.7) * 1.2);
+  float latD = lat + w * 3.0;
+  vec3 base = vec3(0.89, 0.80, 0.60);
+  vec3 cinturao = vec3(0.77, 0.64, 0.44);
+  vec3 polar = vec3(0.60, 0.62, 0.62);
+  vec3 c = base;
+  c = mix(c, vec3(0.93, 0.86, 0.66), faixa(latD, -9.0, 9.0, 3.0) * 0.6);
+  c = mix(c, cinturao, faixa(latD, 12.0, 22.0, 2.5) * 0.75);
+  c = mix(c, cinturao, faixa(latD, -24.0, -13.0, 2.5) * 0.7);
+  c = mix(c, cinturao * 0.95, faixa(latD, 30.0, 38.0, 2.5) * 0.5);
+  c = mix(c, cinturao * 0.95, faixa(latD, -40.0, -31.0, 2.5) * 0.45);
+  c = mix(c, polar, smoothstep(55.0, 75.0, abs(latD)));
+  // Hexágono do polo norte, em torno de 78 graus.
+  float hexAng = mod(lon, 1.0471976) - 0.5235988;
+  float hexRaio = (90.0 - 78.0) / cos(hexAng);
+  c = mix(c, vec3(0.50, 0.55, 0.58), smoothstep(1.2, 0.0, abs((90.0 - lat) - hexRaio)) * 0.5 * step(60.0, lat));
+  c *= 0.92 + 0.16 * fbm(vec3(d.x * 3.0, d.y * 45.0, d.z * 3.0));
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// Terra: a máscara de terra vem do Natural Earth desenhado num canvas; o resto (cores por
+// clima, relevo, gelo) é interpretação gerada por código, avisada na interface.
+const ASSAR_TERRA = /* glsl */`
+varying vec2 vUv;
+uniform sampler2D uTerra;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float lon = vUv.x * 360.0 - 180.0;
+  float mascara = texture2D(uTerra, vUv).r;
+  float borda = fbm(d * 22.0) * 0.18;
+  float terra = smoothstep(0.47, 0.53, mascara + borda);
+  float relevo = fbm(d * 9.0) * 0.6 + fbm(d * 40.0) * 0.4;
+  // Sombreado de relevo: diferença do ruído entre dois pontos próximos, como luz de noroeste.
+  float encosta = fbm(d * 34.0) - fbm(d * 34.0 + vec3(0.10, -0.14, 0.10));
+  // Latitude perturbada, para as zonas de clima não virarem faixas retas.
+  float aLat = abs(lat) + fbm4(d * 6.0 + 7.0) * 14.0;
+  vec2 ll = vec2(lon, lat) + vec2(fbm4(d * 9.0), fbm4(d * 9.0 + 4.0)) * 16.0;
+  // Regiões secas e úmidas conhecidas, em elipses (longitude, latitude, raios em graus).
+  float seco = 0.0;
+  seco = max(seco, regiao(ll, vec2(8.0, 23.0), vec2(27.0, 9.5)));     // Saara
+  seco = max(seco, regiao(ll, vec2(46.0, 24.0), vec2(13.0, 10.0)));   // Arábia
+  seco = max(seco, regiao(ll, vec2(60.0, 34.0), vec2(13.0, 8.0)));    // Irã e Ásia Central
+  seco = max(seco, regiao(ll, vec2(92.0, 41.0), vec2(20.0, 5.0)));    // Taklamakan e Gobi
+  seco = max(seco, regiao(ll, vec2(131.0, -25.0), vec2(16.0, 8.0)));  // Austrália
+  seco = max(seco, regiao(ll, vec2(19.0, -24.5), vec2(7.0, 6.5)));    // Namibe e Kalahari
+  seco = max(seco, regiao(ll, vec2(-70.0, -23.0), vec2(3.5, 9.0)));   // Atacama
+  seco = max(seco, regiao(ll, vec2(-69.0, -45.0), vec2(4.5, 7.0)) * 0.8); // Patagônia
+  seco = max(seco, regiao(ll, vec2(-111.0, 32.0), vec2(9.0, 7.0)));   // oeste da América do Norte
+  float umido = 0.0;
+  umido = max(umido, regiao(ll, vec2(-62.0, -4.0), vec2(16.0, 10.0)));  // Amazônia
+  umido = max(umido, regiao(ll, vec2(20.0, 0.0), vec2(13.0, 6.5)));     // Congo
+  umido = max(umido, regiao(ll, vec2(113.0, 3.0), vec2(38.0, 13.0)));   // Sudeste Asiático
+  vec3 floresta = vec3(0.13, 0.27, 0.10);
+  vec3 savana = vec3(0.42, 0.42, 0.22);
+  vec3 deserto = vec3(0.80, 0.66, 0.44);
+  vec3 temperado = vec3(0.26, 0.36, 0.17);
+  vec3 boreal = vec3(0.18, 0.26, 0.16);
+  vec3 tundra = vec3(0.46, 0.44, 0.38);
+  vec3 gelo = vec3(0.92, 0.94, 0.97);
+  vec3 c = mix(mix(floresta, savana, 0.55), savana, smoothstep(4.0, 14.0, aLat));
+  c = mix(c, temperado, smoothstep(24.0, 36.0, aLat));
+  c = mix(c, floresta, umido);
+  c = mix(c, boreal, smoothstep(50.0, 57.0, aLat));
+  c = mix(c, tundra, smoothstep(62.0, 70.0, aLat));
+  c = mix(c, deserto, seco);
+  c *= 0.90 + 0.35 * relevo + 0.75 * encosta;
+  // Gelo: Antártida, Groenlândia e altas latitudes.
+  float g = smoothstep(-60.0, -66.0, lat) + smoothstep(74.0, 80.0, lat);
+  g += step(59.5, lat) * smoothstep(-74.0, -70.0, lon) * (1.0 - smoothstep(-22.0, -16.0, lon)) * smoothstep(0.62, 0.75, mascara);
+  c = mix(c, gelo * (0.9 + 0.1 * relevo), clamp(g, 0.0, 1.0));
+  // Oceano: mais claro perto da costa, onde é raso.
+  float costa = smoothstep(0.15, 0.5, mascara + borda * 0.5);
+  vec3 oceano = mix(vec3(0.04, 0.16, 0.36), vec3(0.09, 0.30, 0.42), costa);
+  oceano *= 0.9 + 0.15 * fbm4(d * 8.0);
+  float geloMar = smoothstep(76.0, 84.0, lat) + smoothstep(-68.0, -74.0, lat);
+  oceano = mix(oceano, gelo * 0.85, clamp(geloMar, 0.0, 1.0) * (0.6 + 0.4 * fbm4(d * 15.0)));
+  gl_FragColor = vec4(mix(oceano, c, terra), 1.0);
+}`;
+
+// Extra da Terra: R = luzes noturnas, G = oceano (para o reflexo do Sol).
+const ASSAR_TERRA_EXTRA = /* glsl */`
+varying vec2 vUv;
+uniform sampler2D uTerra;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float mascara = texture2D(uTerra, vUv).r;
+  float terra = smoothstep(0.47, 0.53, mascara + fbm(d * 22.0) * 0.18);
+  float interior = smoothstep(0.55, 0.9, mascara);
+  // Aglomerados de luz: mais densos no litoral e nas latitudes médias do norte. É uma
+  // interpretação, não um mapa de cidades.
+  float aglomerado = smoothstep(0.08, 0.32, fbm(d * 26.0)) * smoothstep(-0.05, 0.25, fbm4(d * 5.0 + 3.0));
+  float pontos = smoothstep(0.42, 0.62, ruido(d * 260.0) + 0.3);
+  float pesoLat = smoothstep(-40.0, 10.0, lat) * (1.0 - smoothstep(58.0, 68.0, lat)) + 0.25;
+  float litoral = 1.0 - interior * 0.55;
+  float semGelo = 1.0 - smoothstep(-58.0, -62.0, lat);
+  float luzes = terra * aglomerado * pontos * pesoLat * litoral * semGelo;
+  gl_FragColor = vec4(clamp(luzes * 1.4, 0.0, 1.0), 1.0 - terra, 0.0, 1.0);
+}`;
+
+const ASSAR_NUVENS = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float aLat = abs(lat);
+  // Redemoinhos: distorção que gira com a latitude, imitando os ciclones de latitudes médias.
+  vec3 q = d * 2.6;
+  vec3 w = vec3(fbm4(q + 1.0), fbm4(q + 5.2), fbm4(q + 9.7));
+  float n = fbm(d * 3.2 + w * 1.6);
+  float fino = fbm(d * 14.0 + w * 2.0);
+  // Mais nuvens na faixa equatorial e nas latitudes de tempestade; menos nos subtrópicos.
+  float clima = 0.55 * faixa(lat, -8.0, 10.0, 6.0) + 0.75 * faixa(aLat, 40.0, 68.0, 8.0) - 0.35 * faixa(aLat, 16.0, 32.0, 6.0);
+  float v = n + 0.25 * fino + clima * 0.35;
+  float a = smoothstep(0.0, 0.42, v);
+  gl_FragColor = vec4(a, a, a, 1.0);
+}`;
+
+// Mercúrio: planícies e crateras em quatro escalas, com raios claros nas mais novas.
+const ASSAR_MERCURIO = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  vec2 c1 = crateras(d * 2.6 + 4.0, 0.55);
+  vec2 c2 = crateras(d * 6.0 + 9.0, 0.60);
+  vec2 c3 = crateras(d * 14.0 + 2.0, 0.65);
+  vec2 c4 = crateras(d * 32.0 + 7.0, 0.70);
+  float h = c1.x / 2.6 + c2.x / 6.0 + c3.x / 14.0 + c4.x / 32.0 + fbm(d * 7.0) * 0.022;
+  float lisura = fbm(d * 2.3 + 5.0);
+  vec3 c = mix(vec3(0.53, 0.49, 0.45), vec3(0.70, 0.66, 0.61), smoothstep(-0.25, 0.3, lisura));
+  c *= 0.92 + 0.35 * fbm(d * 16.0) + h * 1.6;
+  c += vec3(0.20, 0.20, 0.19) * (c2.y * 0.5 + c3.y * 0.35) * (0.6 + 0.8 * ruido(d * 30.0));
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), h);
+}`;
+
+// Vênus: o que se vê é o topo das nuvens. Faixas arrastadas que se abrem em "V" a partir do
+// equador, como nas imagens em ultravioleta; o contraste é realçado.
+const ASSAR_VENUS = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float ang = abs(d.y) * 2.4; // gira mais longe do equador: é o que forma o "V"
+  vec3 p = vec3(cos(ang) * d.x - sin(ang) * d.z, d.y, sin(ang) * d.x + cos(ang) * d.z);
+  vec3 q = vec3(p.x * 1.5, p.y * 5.0, p.z * 1.5);
+  float w = fbm(q + 2.0);
+  float n = fbm(q * 1.3 + vec3(w * 1.8, w * 0.8, 4.0));
+  float fino = fbm(vec3(p.x * 4.0, p.y * 19.0, p.z * 4.0) + w * 2.0);
+  float k = clamp(0.52 + n * 1.25 + fino * 0.35, 0.0, 1.0);
+  vec3 c = mix(vec3(0.70, 0.52, 0.29), vec3(0.95, 0.86, 0.64), k);
+  c = mix(c, vec3(0.93, 0.87, 0.72), smoothstep(0.80, 0.97, abs(d.y)) * 0.7);
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// Marte: regiões escuras, bacias, vulcões, Valles Marineris e calotas nas coordenadas reais
+// aproximadas (longitude leste, latitude); a textura entre elas é gerada.
+const ASSAR_MARTE = /* glsl */`
+varying vec2 vUv;
+float vulcao(vec2 ll, vec2 c, float r) {
+  vec2 q = (ll - c) * vec2(cos(radians(c.y)), 1.0);
+  float x = length(q) / r;
+  return max(1.0 - x, 0.0) - 0.35 * (1.0 - smoothstep(0.10, 0.18, x));
+}
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float lon = vUv.x * 360.0 - 180.0;
+  vec2 ll = vec2(lon, lat);
+  vec2 lw = ll + vec2(fbm4(d * 6.0), fbm4(d * 6.0 + 8.0)) * 20.0 + vec2(fbm4(d * 22.0), fbm4(d * 22.0 + 3.0)) * 8.0;
+  float escuro = 0.0;
+  escuro = max(escuro, regiao(lw, vec2(69.5, 8.0), vec2(8.0, 13.0)));           // Syrtis Major
+  escuro = max(escuro, regiao(lw, vec2(-25.0, 47.0), vec2(20.0, 11.0)) * 0.8);  // Mare Acidalium
+  escuro = max(escuro, regiao(lw, vec2(15.0, -8.0), vec2(26.0, 5.0)) * 0.9);    // Sinus Sabaeus
+  escuro = max(escuro, regiao(lw, vec2(-30.0, -25.0), vec2(24.0, 12.0)) * 0.7); // Mare Erythraeum
+  escuro = max(escuro, regiao(lw, vec2(100.0, -21.0), vec2(30.0, 9.0)) * 0.9);  // Mare Tyrrhenum
+  escuro = max(escuro, regiao(lw, vec2(152.0, -32.0), vec2(30.0, 8.0)) * 0.9);  // Mare Cimmerium
+  escuro = max(escuro, regiao(lw, vec2(-153.0, -33.0), vec2(28.0, 8.0)) * 0.9); // Mare Sirenum
+  escuro = max(escuro, regiao(lw, vec2(-85.0, -26.0), vec2(7.0, 5.0)) * 0.8);   // Solis Lacus
+  escuro = max(escuro, regiao(lw, vec2(110.0, 50.0), vec2(40.0, 7.0)) * 0.5);   // Utopia
+  float hellas = regiao(ll, vec2(70.0, -42.0), vec2(20.0, 14.0));
+  float argyre = regiao(ll, vec2(-43.0, -50.0), vec2(11.0, 7.0));
+  // Terras altas do sul com crateras; planícies do norte quase lisas.
+  float sul = smoothstep(18.0, -12.0, lat + fbm4(d * 4.0) * 30.0);
+  vec2 c1 = crateras(d * 7.0 + 3.0, 0.5) * sul;
+  vec2 c2 = crateras(d * 17.0 + 6.0, 0.55) * mix(0.25, 1.0, sul);
+  float h = c1.x / 7.0 + c2.x / 17.0 + fbm(d * 8.0) * 0.014 + fbm(d * 30.0) * 0.0025;
+  h -= (hellas * 0.030 + argyre * 0.020);
+  float montes = vulcao(ll, vec2(-133.8, 18.7), 7.0) + 0.7 * vulcao(ll, vec2(-104.1, 11.9), 5.0)
+    + 0.7 * vulcao(ll, vec2(-112.9, 0.8), 5.0) + 0.7 * vulcao(ll, vec2(-120.1, -8.3), 5.5);
+  h += montes * 0.050;
+  // Valles Marineris: de Noctis Labyrinthus ao começo dos canais de saída, a leste.
+  float ao = clamp((lon + 98.0) / 60.0, 0.0, 1.0);
+  float eixoVale = mix(-6.5, -13.0, smoothstep(0.0, 0.75, ao)) + fbm4(d * 12.0) * 5.0;
+  float largura = 2.1 * smoothstep(0.0, 0.25, ao) * (1.0 - smoothstep(0.80, 1.0, ao)) + 0.02;
+  float vale = 1.0 - smoothstep(0.5, 1.2, abs(lat - eixoVale) / largura);
+  h -= vale * 0.028;
+
+  float po = fbm(d * 3.0 + 1.0);
+  vec3 c = mix(vec3(0.64, 0.37, 0.23), vec3(0.82, 0.55, 0.36), smoothstep(-0.3, 0.35, po));
+  c = mix(c, vec3(0.33, 0.21, 0.16), escuro * (0.62 + 0.5 * fbm(d * 14.0)));
+  c = mix(c, vec3(0.86, 0.60, 0.40), hellas * 0.55 + argyre * 0.4 + clamp(montes, 0.0, 1.0) * 0.35);
+  c = mix(c, vec3(0.36, 0.19, 0.12), vale * 0.65);
+  c *= 0.93 + 0.35 * fbm(d * 26.0) + h * 1.5;
+  float calota = smoothstep(79.0, 82.0, lat + fbm(d * 12.0) * 7.0) + smoothstep(-82.0, -85.0, lat + fbm(d * 12.0) * 6.0);
+  c = mix(c, vec3(0.94, 0.93, 0.92), clamp(calota, 0.0, 1.0));
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), h);
+}`;
+
+// Urano: quase liso. Faixas de baixo contraste e o polo voltado para o Sol mais claro.
+const ASSAR_URANO = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float w = fbm(vec3(d.x * 1.5, d.y * 8.0, d.z * 1.5));
+  vec3 c = mix(vec3(0.52, 0.77, 0.80), vec3(0.62, 0.85, 0.87), 0.5 + 0.5 * sin(radians(lat) * 9.0 + w * 2.0));
+  c = mix(c, vec3(0.75, 0.91, 0.91), smoothstep(40.0, 62.0, abs(lat)) * 0.7);
+  c *= 0.985 + 0.05 * w;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// Netuno: azul com nuvens altas de metano e uma mancha escura como a vista pela Voyager 2 em
+// 1989 (ela já sumiu; é ilustração). O azul é mais saturado que a cor real, de propósito, para
+// separá-lo de Urano: vai avisado em "Entenda a escala".
+const ASSAR_NETUNO = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float lat = degrees(asin(d.y));
+  float lon = vUv.x * 360.0 - 180.0;
+  vec3 q = vec3(d.x * 1.8, d.y * 9.0, d.z * 1.8);
+  float w = fbm(q + fbm4(q * 1.5));
+  float latD = lat + w * 9.0;
+  vec3 c = mix(vec3(0.20, 0.36, 0.78), vec3(0.34, 0.55, 0.92), 0.5 + 0.5 * sin(radians(latD) * 7.0));
+  c = mix(c, vec3(0.17, 0.29, 0.66), smoothstep(52.0, 76.0, abs(latD)) * 0.7);
+  c *= 0.95 + 0.22 * fbm(vec3(d.x * 3.0, d.y * 34.0, d.z * 3.0));
+  float re = length(vec2((lon - 20.0) * cos(radians(lat)) / 15.0, (lat + 20.0) / 6.5));
+  c = mix(c, vec3(0.11, 0.20, 0.50), (1.0 - smoothstep(0.55, 1.1, re)) * 0.75);
+  // Nuvens finas, esticadas no sentido leste-oeste, em poucas latitudes.
+  float fio = smoothstep(0.16, 0.42, fbm(vec3(d.x * 4.0, d.y * 46.0, d.z * 4.0) + 6.0));
+  float onde = faixa(lat, -34.0, -25.0, 4.0) + 0.7 * faixa(lat, 22.0, 32.0, 4.0) + faixa(re, 1.0, 1.4, 0.2) * step(lat, -20.0);
+  c = mix(c, vec3(0.90, 0.95, 1.0), clamp(fio * onde, 0.0, 1.0) * 0.8);
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// Lua: mares nas posições reais aproximadas (longitude leste, latitude), com +X local voltado
+// para a Terra. O relevo é gerado.
+const ASSAR_LUA = /* glsl */`
+varying vec2 vUv;
+// Soma de manchas suaves cortada por um limiar: mares vizinhos se unem, como os reais.
+float mare(vec2 p, vec2 c, vec2 r) { vec2 q = (p - c) / r; return exp(-dot(q, q) * 0.9); }
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  vec2 ll = vec2(vUv.x * 360.0 - 180.0, degrees(asin(d.y)));
+  vec2 lw = ll + vec2(fbm(d * 5.0), fbm(d * 5.0 + 5.0)) * 22.0;
+  float mar = 0.0;
+  mar += mare(lw, vec2(-16.0, 33.0), vec2(18.0, 16.0));  // Imbrium
+  mar += mare(lw, vec2(18.0, 28.0), vec2(12.0, 10.0));   // Serenitatis
+  mar += mare(lw, vec2(31.0, 8.0), vec2(14.0, 10.0));    // Tranquillitatis
+  mar += mare(lw, vec2(59.0, 17.0), vec2(9.0, 7.0));     // Crisium
+  mar += mare(lw, vec2(51.0, -8.0), vec2(9.0, 13.0));    // Fecunditatis
+  mar += mare(lw, vec2(35.0, -15.0), vec2(6.0, 6.0));    // Nectaris
+  mar += mare(lw, vec2(-57.0, 18.0), vec2(15.0, 28.0));  // Oceanus Procellarum
+  mar += mare(lw, vec2(-16.0, -20.0), vec2(12.0, 10.0)); // Nubium
+  mar += mare(lw, vec2(-39.0, -24.0), vec2(7.0, 7.0));   // Humorum
+  mar += mare(lw, vec2(0.0, 57.0), vec2(34.0, 4.0));     // Frigoris
+  mar = smoothstep(0.30, 0.55, mar);
+  float terras = 1.0 - 0.85 * mar;
+  vec2 c1 = crateras(d * 4.5 + 2.0, 0.6) * terras;
+  vec2 c2 = crateras(d * 11.0 + 5.0, 0.65) * terras;
+  vec2 c3 = crateras(d * 26.0 + 8.0, 0.65) * (0.35 + 0.65 * terras);
+  float h = c1.x / 4.5 + c2.x / 11.0 + c3.x / 26.0 + fbm(d * 9.0) * 0.02 * terras;
+  vec3 c = mix(vec3(0.68, 0.67, 0.64), vec3(0.40, 0.40, 0.41), mar * (0.75 + 0.5 * fbm(d * 8.0)));
+  c *= 0.94 + 0.28 * fbm(d * 13.0) + h * 1.4;
+  // Tycho e Copernicus: crateras jovens com raios claros.
+  vec2 rt = (ll - vec2(-11.0, -43.0)) * vec2(0.73, 1.0);
+  float ang = atan(rt.y, rt.x);
+  float raio = smoothstep(0.05, 0.5, ruido(vec3(cos(ang) * 5.0, sin(ang) * 5.0, 1.0))) * exp(-length(rt) / 24.0);
+  c += 0.30 * raio + 0.25 * exp(-length(rt) / 3.0) + 0.16 * exp(-length((ll - vec2(-20.0, 9.6)) / 4.0));
+  c += 0.10 * c2.y;
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), h);
+}`;
+
+// Rocha ou gelo com crateras, em cinza neutro: serve à maioria das luas, com a cor de cada uma.
+const ASSAR_ROCHA = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  vec2 c1 = crateras(d * 3.4 + 1.0, 0.6);
+  vec2 c2 = crateras(d * 8.0 + 7.0, 0.65);
+  vec2 c3 = crateras(d * 19.0 + 3.0, 0.7);
+  float h = c1.x / 3.4 + c2.x / 8.0 + c3.x / 19.0 + fbm(d * 6.0) * 0.03;
+  float c = 0.74 + 0.40 * fbm(d * 2.6) + 0.16 * fbm(d * 15.0) + h * 1.5 + 0.18 * (c2.y + c3.y * 0.6);
+  gl_FragColor = vec4(vec3(clamp(c, 0.0, 1.0)), h);
+}`;
+
+// Io: enxofre amarelo e alaranjado com vulcões escuros. Europa: gelo claro riscado por fraturas.
+const ASSAR_IO = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float n = fbm(d * 3.0), m = fbm(d * 7.0 + 4.0);
+  vec3 c = mix(vec3(0.86, 0.74, 0.36), vec3(0.93, 0.89, 0.66), smoothstep(-0.2, 0.3, n));
+  c = mix(c, vec3(0.72, 0.42, 0.20), smoothstep(0.10, 0.35, m) * 0.7);
+  c = mix(c, vec3(0.62, 0.38, 0.22), smoothstep(0.75, 0.95, abs(d.y)) * 0.6);
+  vec2 v = crateras(d * 5.0 + 2.0, 0.5);
+  c = mix(c, vec3(0.22, 0.14, 0.10), smoothstep(-0.05, -0.16, v.x));
+  gl_FragColor = vec4(c, fbm(d * 9.0) * 0.012);
+}`;
+const ASSAR_EUROPA = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  vec3 w = d + 0.10 * vec3(fbm4(d * 3.0), fbm4(d * 3.0 + 4.0), fbm4(d * 3.0 + 8.0));
+  float r1 = 1.0 - smoothstep(0.0, 0.035, abs(ruido(w * 3.2)));
+  float r2 = 1.0 - smoothstep(0.0, 0.045, abs(ruido(w * 6.5 + 3.0)));
+  vec3 c = mix(vec3(0.86, 0.82, 0.74), vec3(0.74, 0.62, 0.48), smoothstep(0.0, 0.4, fbm(d * 2.4 + 6.0)));
+  c = mix(c, vec3(0.52, 0.33, 0.22), clamp(r1 * 0.65 + r2 * 0.4, 0.0, 0.8));
+  gl_FragColor = vec4(c, (r1 + r2) * 0.006);
+}`;
+
+const ASSAR_VIA_LACTEA = /* glsl */`
+varying vec2 vUv;
+void main() {
+  vec3 d = direcaoDeUv(vUv);
+  float b = asin(d.y);            // latitude galáctica
+  float l = vUv.x * 6.28318 - 3.14159; // longitude galáctica, 0 no centro
+  float faixaPlano = exp(-pow(b / 0.16, 2.0));
+  float nucleo = exp(-(l * l) / 0.55 - (b * b) / 0.05);
+  float nuvens = fbm(d * 5.0) * 0.5 + 0.5;
+  float poeira = smoothstep(0.15, 0.55, fbm(d * 9.0 + 3.0)) * exp(-pow(b / 0.05, 2.0));
+  float brilho = (faixaPlano * (0.35 + 0.8 * nuvens) + nucleo * 1.4) * (1.0 - 0.8 * poeira);
+  vec3 cor = mix(vec3(0.55, 0.62, 0.85), vec3(1.0, 0.82, 0.62), clamp(nucleo * 1.5, 0.0, 1.0));
+  // Ruído de meio nível contra as faixas visíveis do degradê em 8 bits.
+  float grao = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  gl_FragColor = vec4(paraSRGB(cor * brilho * 0.0022) + grao, 1.0);
+}`;
+
+// ---------------------------------------------------------------------------------------
+// Fundo: estrelas e Via Láctea, orientadas pelo plano galáctico real.
+// Polo norte galáctico: AR 192,85948°, Dec +27,12825°; centro galáctico: AR 266,40500°,
+// Dec -28,93617° (J2000, definição da IAU para as coordenadas galácticas).
+// ---------------------------------------------------------------------------------------
+function equatorialParaCena(raGraus, decGraus) {
+  const ra = THREE.MathUtils.degToRad(raGraus);
+  const dec = THREE.MathUtils.degToRad(decGraus);
+  const eps = THREE.MathUtils.degToRad(23.43928); // obliquidade em J2000, como no JPL
+  const xq = Math.cos(dec) * Math.cos(ra), yq = Math.cos(dec) * Math.sin(ra), zq = Math.sin(dec);
+  const ecl = { x: xq, y: Math.cos(eps) * yq + Math.sin(eps) * zq, z: -Math.sin(eps) * yq + Math.cos(eps) * zq };
+  return eclParaCena(ecl, 1).normalize();
+}
+// Orientação do eixo: +Y local no polo norte real. Na Terra, +X aponta para o equinócio, que é a
+// origem do tempo sideral; nos demais, para o cruzamento do equador do astro com o da Terra.
+function orientacaoDoPolo(dados) {
+  const y = equatorialParaCena(...dados.polo);
+  const x = dados.id === 'terra' ? equatorialParaCena(0, 0) : equatorialParaCena(dados.polo[0] + 90, 0);
+  const z = new THREE.Vector3().crossVectors(x, y);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+const eixoGalactico = (() => {
+  const x = equatorialParaCena(266.405, -28.93617);
+  const y = equatorialParaCena(192.85948, 27.12825);
+  const z = new THREE.Vector3().crossVectors(x, y).normalize();
+  y.crossVectors(z, x).normalize(); // ortogonaliza
+  return new THREE.Matrix4().makeBasis(x, y, z);
+})();
+
+const fundo = new THREE.Group();
+fundo.applyMatrix4(eixoGalactico);
+cena.add(fundo);
+
+// Shader próprio: a textura já está em sRGB, e o MeshBasicMaterial aplicaria o gama de novo.
+const materialViaLactea = new THREE.ShaderMaterial({
+  uniforms: { uMapa: { value: TEX_PRETA } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform sampler2D uMapa; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(uMapa, vUv).rgb, 1.0); }',
+  side: THREE.BackSide, depthWrite: false
+});
+const viaLactea = new THREE.Mesh(new THREE.SphereGeometry(1900, 64, 32), materialViaLactea);
+viaLactea.renderOrder = -2;
+fundo.add(viaLactea);
+
+function criarEstrelas(n) {
+  // Gerador determinístico: o céu é o mesmo a cada visita.
+  let s = 1234567;
+  const aleat = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const pos = new Float32Array(n * 3), cor = new Float32Array(n * 3), tam = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let z = aleat() * 2 - 1;
+    // Parte das estrelas se concentra perto do plano galáctico, como no céu real.
+    if (i % 3 === 0) z = (aleat() - 0.5) * 0.35;
+    const t = aleat() * Math.PI * 2, r = Math.sqrt(1 - z * z), R = 1700;
+    pos.set([r * Math.cos(t) * R, z * R, r * Math.sin(t) * R], i * 3);
+    const temp = aleat();
+    const c = temp < 0.15 ? [1.0, 0.78, 0.6] : temp < 0.3 ? [0.75, 0.83, 1.0] : [1.0, 0.97, 0.92];
+    cor.set(c, i * 3);
+    const m = Math.pow(aleat(), 7);
+    tam[i] = 0.9 + m * 3.2;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('cor', new THREE.BufferAttribute(cor, 3));
+  geo.setAttribute('tamanho', new THREE.BufferAttribute(tam, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uPixel: { value: renderer.getPixelRatio() } },
+    vertexShader: `attribute vec3 cor; attribute float tamanho; uniform float uPixel; varying vec3 vCor; varying float vBrilho;
+      void main() { vCor = cor; vBrilho = clamp(tamanho / 2.5, 0.35, 1.0); gl_PointSize = tamanho * uPixel;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vCor; varying float vBrilho;
+      void main() { float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d);
+      gl_FragColor = vec4(vCor * vBrilho, a * vBrilho); }`,
+    transparent: true, depthWrite: false, toneMapped: false
+  });
+  const p = new THREE.Points(geo, mat);
+  p.renderOrder = -1;
+  p.frustumCulled = false;
+  return p;
+}
+const estrelas = criarEstrelas(QUALIDADE.estrelas);
+fundo.add(estrelas);
+await proximoQuadro(); // divide a montagem em tarefas curtas
+
+// ---------------------------------------------------------------------------------------
+// Astros
+// ---------------------------------------------------------------------------------------
+// Brilho da atmosfera na borda do disco (RGB linear).
+const COR_BORDA = { venus: [0.30, 0.22, 0.10], marte: [0.16, 0.09, 0.05], urano: [0.10, 0.22, 0.24], netuno: [0.08, 0.17, 0.42] };
+const astros = new Map(); // id -> { dados, grupo, inclinacao, giro, raio, fator, linha, rotulo }
+const geoEsfera = new THREE.SphereGeometry(1, QUALIDADE.segmentos, QUALIDADE.segmentos / 2);
+const alvosClique = [];
+
+for (const dados of ASTROS) {
+  const raio = raioVisual(dados);
+  const grupo = new THREE.Group();
+  const inclinacao = new THREE.Group();
+  inclinacao.quaternion.copy(orientacaoDoPolo(dados));
+  const giro = new THREE.Group();
+  grupo.add(inclinacao);
+  inclinacao.add(giro);
+  cena.add(grupo);
+
+  let material;
+  if (dados.id === 'sol') {
+    material = new THREE.ShaderMaterial({ vertexShader: VERT_ASTRO, fragmentShader: FRAG_SOL, uniforms: { uGranulos: { value: TEX_PRETA }, uTempo: { value: 0 } } });
+  } else if (dados.id === 'terra') {
+    material = materialPlaneta(dados, { TERRA: '' });
+  } else if (dados.id === 'saturno') {
+    material = materialPlaneta(dados, { SOMBRA_ANEIS: '' });
+  } else if (dados.id === 'mercurio') {
+    material = materialPlaneta(dados, { RELEVO: '' });
+  } else if (dados.id === 'marte') {
+    material = materialPlaneta(dados, { RELEVO: '', ATMOSFERA: '' });
+  } else if (COR_BORDA[dados.id]) {
+    material = materialPlaneta(dados, { ATMOSFERA: '' });
+  } else {
+    material = materialPlaneta(dados);
+  }
+  if (COR_BORDA[dados.id]) material.uniforms.uCorBorda.value.set(...COR_BORDA[dados.id]);
+  const malha = luzRelativa(new THREE.Mesh(geoEsfera, material));
+  malha.scale.setScalar(raio);
+  malha.userData.id = dados.id;
+  giro.add(malha);
+  alvosClique.push(malha);
+
+  // Esfera invisível maior para facilitar o clique nos planetas pequenos.
+  const alvo = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  alvo.scale.setScalar(Math.max(raio * 1.6, 1.6));
+  alvo.userData.id = dados.id;
+  grupo.add(alvo);
+  alvosClique.push(alvo);
+
+  const reg = { dados, grupo, inclinacao, giro, malha, raio, raioBase: raio, giroInicial: 0, fator: 0, fatorBase: 0, linha: null, rotulo: null };
+  astros.set(dados.id, reg);
+
+  if (dados.id !== 'sol') {
+    reg.fator = reg.fatorBase = ORBITA_VISUAL[dados.id] / Efemerides.elementosEm(dados.id, estado.jd).a;
+  }
+}
+
+await proximoQuadro(); // divide a montagem em tarefas curtas
+
+// Sol: coroa e brilho
+const sol = astros.get('sol');
+const coroa = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+  vertexShader: VERT_COROA, fragmentShader: GLSL_COMUM + FRAG_COROA,
+  uniforms: { uTempo: { value: 0 }, uEscala: { value: 7 } },
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+}));
+coroa.scale.setScalar(RAIO_SOL * 7);
+sol.grupo.add(coroa);
+
+// Terra: nuvens e atmosfera
+const terra = astros.get('terra');
+const materialNuvens = new THREE.ShaderMaterial({
+  vertexShader: VERT_ASTRO, fragmentShader: FRAG_NUVENS,
+  uniforms: { uNuvens: { value: TEX_PRETA }, uDeslocNuvens: { value: 0 } },
+  transparent: true, depthWrite: false
+});
+const nuvens = luzRelativa(new THREE.Mesh(geoEsfera, materialNuvens));
+nuvens.scale.setScalar(terra.raio * 1.008);
+terra.giro.add(nuvens);
+const materialAtmosfera = new THREE.ShaderMaterial({
+  vertexShader: VERT_ASTRO, fragmentShader: FRAG_ATMOSFERA,
+  uniforms: {},
+  side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+});
+const atmosfera = luzRelativa(new THREE.Mesh(geoEsfera, materialAtmosfera));
+atmosfera.scale.setScalar(terra.raio * 1.045);
+terra.inclinacao.add(atmosfera);
+
+// Saturno: anéis com o perfil radial da NASA
+const saturno = astros.get('saturno');
+const RAIO_INT_ANEL = ANEIS_SATURNO.faixas[0].de / ANEIS_SATURNO.raioEquatorial;
+const RAIO_EXT_ANEL = (ANEIS_SATURNO.aneisF.raio + 600) / ANEIS_SATURNO.raioEquatorial;
+function texturaAneis() {
+  const n = 1024;
+  const dados = new Uint8Array(n * 4);
+  const ini = ANEIS_SATURNO.faixas[0].de, fim = ANEIS_SATURNO.aneisF.raio + 600;
+  let s = 42;
+  const aleat = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const fases = Array.from({ length: 12 }, () => [aleat() * 6.28, 20 + aleat() * 400, 0.04 + aleat() * 0.09]);
+  for (let i = 0; i < n; i++) {
+    const r = ini + ((i + 0.5) / n) * (fim - ini);
+    const f = ANEIS_SATURNO.faixas.find((x) => r >= x.de && r < x.ate);
+    let tau = f ? f.tau : 0;
+    // Variação fina de densidade (os "sulcos" dos anéis): textura visual, não dado.
+    let mod = 1;
+    for (const [fase, freq, amp] of fases) mod += amp * Math.sin(fase + (r / 1000) * freq * 0.05);
+    tau *= Math.max(mod, 0.2);
+    for (const g of ANEIS_SATURNO.lacunas) if (Math.abs(r - g.raio) < Math.max(g.largura / 2, 30)) tau *= 0.05;
+    tau += ANEIS_SATURNO.aneisF.tau * 3 * Math.exp(-(((r - ANEIS_SATURNO.aneisF.raio) / 90) ** 2));
+    const alfa = 1 - Math.exp(-tau * 1.3);
+    // Cor: o anel C é mais acinzentado; B e A, bege.
+    const nome = f ? f.nome : '';
+    const c = nome === 'C' ? [150, 138, 122] : nome === 'B' ? [222, 205, 175] : nome === 'A' ? [205, 193, 172] : [180, 170, 155];
+    dados.set([c[0], c[1], c[2], Math.round(alfa * 255)], i * 4);
+  }
+  const t = new THREE.DataTexture(dados, n, 1);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+const TEX_ANEIS = texturaAneis();
+const discosAneis = []; // { reg, uniforms }: recebem a normal a cada quadro
+function criarDiscoAneis(reg, textura, interno, externo) {
+  const uniforms = {
+    uAneis: { value: textura }, uLimites: { value: new THREE.Vector2(interno * reg.raio, externo * reg.raio) },
+    uRaioPlaneta: { value: reg.raio }, uNormalAnel: { value: new THREE.Vector3(0, 1, 0) }
+  };
+  const material = new THREE.ShaderMaterial({
+    vertexShader: VERT_ANEL, fragmentShader: FRAG_ANEL, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide
+  });
+  const disco = luzRelativa(new THREE.Mesh(new THREE.RingGeometry(interno * reg.raio, externo * reg.raio, 256, 1), material));
+  disco.rotation.x = -Math.PI / 2; // do plano XY para o plano do equador (XZ)
+  reg.inclinacao.add(disco);
+  discosAneis.push({ reg, uniforms, disco });
+}
+criarDiscoAneis(saturno, TEX_ANEIS, RAIO_INT_ANEL, RAIO_EXT_ANEL);
+const uSaturno = saturno.malha.material.uniforms;
+uSaturno.uAneis.value = TEX_ANEIS;
+uSaturno.uRaioPlaneta.value = saturno.raio;
+uSaturno.uLimitesAnel.value.set(RAIO_INT_ANEL, RAIO_EXT_ANEL);
+discosAneis.push({ reg: saturno, uniforms: uSaturno }); // o planeta também recebe a sombra dos anéis
+
+// Urano: anéis reais de 1,5 a 58 km de largura, invisíveis nesta escala, e quase pretos. Aqui
+// são alargados e clareados, mantendo raio, ordem e opacidade relativa (avisado na interface).
+{
+  const urano = astros.get('urano');
+  const R = ANEIS_URANO.raioEquatorial, ini = 41400, fim = 51700, n = 1024;
+  const px = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const r = ini + ((i + 0.5) / n) * (fim - ini);
+    let alfa = 0;
+    for (const x of ANEIS_URANO.aneis) {
+      const meia = 38 + x.largura * 1.6;
+      alfa = Math.max(alfa, (1 - Math.exp(-x.tau * 1.4)) * Math.exp(-(((r - x.raio) / meia) ** 4)));
+    }
+    px.set([176, 186, 190, Math.round(alfa * 255)], i * 4);
+  }
+  const tex = new THREE.DataTexture(px, n, 1);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  criarDiscoAneis(urano, tex, ini / R, fim / R);
+}
+
+// ---------------------------------------------------------------------------------------
+// Luas. Tamanho na proporção real com o planeta, com um mínimo de 2% do diâmetro dele para as
+// menores não sumirem (a nota na tela diz quais). A distância é comprimida: a razão real entre
+// órbita e raio do planeta (de 2,8 a 60) vira o intervalo abaixo, em escala logarítmica, que
+// preserva a ordem e fica fora dos anéis.
+// ---------------------------------------------------------------------------------------
+const MINIMO_LUA = 0.02;
+const FAIXA_LUAS = { terra: [2.6, 2.6], marte: [1.9, 2.8], jupiter: [1.75, 3.1], saturno: [2.6, 3.8], urano: [2.35, 3.7], netuno: [2.3, 2.3] };
+const COR_LUA = {
+  fobos: 0x8a7f76, deimos: 0x9c8f82, ganimedes: 0xb3a694, calisto: 0x83796c, mimas: 0xcfcdca, encelado: 0xffffff,
+  tetis: 0xe4e1db, dione: 0xd2cfca, reia: 0xcac6bf, japeto: 0xa3927d, miranda: 0xb4b4b4, ariel: 0xc6c3c0,
+  umbriel: 0x87868a, titania: 0xb1a79f, oberon: 0xa1968f, tritao: 0xe3d3ca
+};
+const luas = []; // { dados, planeta, suporte, malha, raio, dist, fase0, rotulo }
+const geoLua = new THREE.SphereGeometry(1, 48, 24);
+const elRotulos = document.getElementById('rotulos');
+for (const [idPlaneta, lista] of Object.entries(LUAS)) {
+  const planeta = astros.get(idPlaneta);
+  const razoes = lista.map((l) => Math.log(l.a));
+  const [rMin, rMax] = [Math.min(...razoes), Math.max(...razoes)];
+  const [fMin, fMax] = FAIXA_LUAS[idPlaneta];
+  lista.forEach((dados, i) => {
+    const medio = dados.raio.reduce((x, y) => x + y, 0) / dados.raio.length;
+    const proporcao = (medio * 2) / planeta.dados.diametro;
+    const raio = planeta.raio * Math.max(proporcao, MINIMO_LUA);
+    const k = rMax > rMin ? (razoes[i] - rMin) / (rMax - rMin) : 0;
+    const suporte = new THREE.Group();
+    // A Lua anda junto da eclíptica; as outras, no equador do planeta com a inclinação da ficha.
+    if (dados.id === 'lua') {
+      planeta.grupo.add(suporte);
+    } else {
+      planeta.inclinacao.add(suporte);
+      suporte.rotation.x = THREE.MathUtils.degToRad(dados.inclinacao);
+    }
+    const material = materialPlaneta(dados, dados.id === 'tita' ? { ATMOSFERA: '' } : { RELEVO: '' });
+    if (dados.id === 'tita') {
+      material.uniforms.uMapa.value = texturaCor(0xc8943f);
+      material.uniforms.uCorBorda.value.set(0.22, 0.13, 0.05);
+    }
+    if (COR_LUA[dados.id]) material.uniforms.uTinta.value.setHex(COR_LUA[dados.id], THREE.LinearSRGBColorSpace);
+    const malha = luzRelativa(new THREE.Mesh(geoLua, material));
+    // Semieixos da ficha: o maior aponta para o planeta, o menor é o polar.
+    const [ex, ez = ex, ey = ex] = dados.raio;
+    malha.scale.set(ex, ey, ez).multiplyScalar(raio / medio);
+    suporte.add(malha);
+    const rotulo = document.createElement('span');
+    rotulo.className = 'rotulo-lua';
+    rotulo.setAttribute('aria-hidden', 'true');
+    rotulo.textContent = dados.nome;
+    elRotulos.appendChild(rotulo);
+    // Fase inicial espalhada pelo ângulo áureo: posição ilustrativa (menos na Lua).
+    const dist = planeta.raio * (fMin + (fMax - fMin) * k);
+    luas.push({
+      dados, ampliada: proporcao < MINIMO_LUA, planeta, suporte, malha, raio, dist, raioBase: raio, distBase: dist, escalaBase: malha.scale.clone(),
+      raioReal: planeta.raio * proporcao, distReal: (planeta.raio * dados.a * 1000) / (planeta.dados.diametro / 2), fase0: 0.6 + i * 2.39996, rotulo
+    });
+  });
+}
+function atualizarLuas(jd) {
+  for (const l of luas) {
+    if (l.dados.id === 'lua') {
+      eclParaCena(Efemerides.direcaoLua(jd), l.dist, l.malha.position);
+    } else {
+      // Mesma desaceleração da rotação dos planetas; o sentido segue o giro do planeta.
+      const ang = l.fase0 + Math.sign(l.planeta.dados.rotacaoH) * (estado.giroDias / l.dados.periodo) * Math.PI * 2 * FATOR_GIRO;
+      l.malha.position.set(Math.cos(ang) * l.dist, 0, -Math.sin(ang) * l.dist);
+    }
+    // Rotação síncrona: +X local sempre voltado para o planeta.
+    l.malha.rotation.y = Math.atan2(l.malha.position.z, -l.malha.position.x);
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Órbitas: elipses reais da data, cada uma com o seu fator de escala.
+// ---------------------------------------------------------------------------------------
+// Guardadas em UA: mudar de escala só mexe no fator do objeto.
+let jdOrbitas = 0;
+function desenharOrbitas() {
+  jdOrbitas = estado.jd;
+  for (const [id, reg] of astros) {
+    if (id === 'sol') continue;
+    const pts = Efemerides.pontosOrbita(id, estado.jd, 512).map((p) => eclParaCena(p, 1));
+    if (reg.linha) {
+      reg.linha.geometry.setFromPoints(pts);
+    } else {
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      reg.linha = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: COR_ORBITA[id], transparent: true, opacity: 0.75, depthWrite: false }));
+      reg.linha.frustumCulled = false;
+      cena.add(reg.linha);
+    }
+    reg.linha.scale.setScalar(reg.fator);
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Escala real: um só fator para tudo, com Netuno à mesma distância da escala ilustrativa. A
+// passagem é geométrica, porque os raios encolhem milhares de vezes e uma linear sumiria com os
+// planetas no primeiro instante.
+// ---------------------------------------------------------------------------------------
+const FATOR_REAL = astros.get('netuno').fatorBase; // unidades da cena por UA
+const mistura = (a, b, k) => a * Math.pow(b / a, k);
+function aplicarEscala(k) {
+  estado.escala = k;
+  for (const [id, reg] of astros) {
+    reg.raio = mistura(reg.raioBase, (reg.dados.diametro / 2 / Efemerides.UA_KM) * FATOR_REAL, k);
+    reg.grupo.scale.setScalar(reg.raio / reg.raioBase);
+    if (id === 'sol') continue;
+    reg.fator = mistura(reg.fatorBase, FATOR_REAL, k);
+    reg.linha.scale.setScalar(reg.fator);
+  }
+  for (const l of luas) {
+    l.raio = mistura(l.raioBase, l.raioReal, k);
+    l.dist = mistura(l.distBase, l.distReal, k);
+    l.malha.scale.copy(l.escalaBase).multiplyScalar(l.raio / l.raioBase);
+  }
+  for (const { reg, uniforms } of discosAneis) uniforms.uRaioPlaneta.value = reg.raio;
+  ajustarLimites();
+}
+let transicaoEscala = null; // { de, t0 }
+const DURACAO_ESCALA = 2600;
+function alternarEscala() {
+  estado.escalaAlvo = 1 - estado.escalaAlvo;
+  const real = estado.escalaAlvo === 1;
+  transicaoEscala = { de: estado.escala, t0: performance.now() };
+  $('escala-real').setAttribute('aria-pressed', String(real));
+  $('texto-escala').textContent = real
+    ? 'Tamanhos e distâncias em escala real; só a velocidade é acelerada. Os círculos marcam os astros pequenos demais para ver.'
+    : 'Tamanhos, distâncias e velocidades ajustados para caber na tela. Planetas nas posições reais da data.';
+  if (estado.foco) atualizarNotaLuas(estado.foco);
+  avisar(real ? 'Escala real' : 'Escala ilustrativa');
+}
+function atualizarEscala(agora) {
+  if (!transicaoEscala) return;
+  const k = reduzMovimento ? 1 : Math.min(Math.max((agora - transicaoEscala.t0) / DURACAO_ESCALA, 0), 1);
+  aplicarEscala(transicaoEscala.de + (estado.escalaAlvo - transicaoEscala.de) * suave(k));
+  if (k >= 1) transicaoEscala = null;
+}
+await proximoQuadro();
+desenharOrbitas();
+await proximoQuadro(); // divide a montagem em tarefas curtas
+
+// ---------------------------------------------------------------------------------------
+// Posições, rotações e data
+// ---------------------------------------------------------------------------------------
+// Tempo sideral médio de Greenwich (graus): fórmula padrão a partir do JD em UT. Com ele a
+// Terra abre com o lado iluminado correto para a hora atual.
+const gmstGraus = (jd) => (280.46061837 + 360.98564736629 * (jd - 2451545.0)) % 360;
+const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _r = new THREE.Vector3();
+function atualizarAstros(jd, tempoReal) {
+  for (const [id, reg] of astros) {
+    if (id !== 'sol') eclParaCena(Efemerides.posicaoHelio(id, jd), reg.fator, reg.grupo.position);
+    // Com o polo norte da IAU, Vênus e Urano giram ao contrário: vale o sinal do período.
+    const periodoDias = reg.dados.rotacaoH / 24;
+    const giroDesdeRef = (estado.giroDias / periodoDias) * Math.PI * 2 * FATOR_GIRO;
+    let base = reg.giroInicial;
+    if (id === 'terra') base = THREE.MathUtils.degToRad(gmstGraus(estado.jdReferencia));
+    reg.giro.rotation.y = base + giroDesdeRef;
+  }
+  const dt = estado.giroDias / FATOR_GIRO; // nuvens derivam devagar
+  materialNuvens.uniforms.uDeslocNuvens.value = (dt * 0.0004) % 1;
+  terra.malha.material.uniforms.uDeslocNuvens.value = materialNuvens.uniforms.uDeslocNuvens.value;
+  sol.malha.material.uniforms.uTempo.value = tempoReal;
+  coroa.material.uniforms.uTempo.value = tempoReal;
+  // Normal dos anéis em coordenadas de mundo, para as sombras.
+  for (const { reg, uniforms } of discosAneis) {
+    uniforms.uNormalAnel.value.set(0, 1, 0).applyQuaternion(reg.inclinacao.quaternion);
+  }
+  atualizarLuas(jd);
+}
+
+// A data é a do fuso do visitante: em UTC, a noite no Brasil já mostraria o dia seguinte.
+const elData = document.getElementById('data-campo');
+const fmtData = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+const doisDigitos = (n) => String(n).padStart(2, '0');
+let ultimoDia = '', dataExtenso = '';
+function atualizarData() {
+  const d = Efemerides.dataDeJd(estado.jd);
+  const txt = `${d.getFullYear()}-${doisDigitos(d.getMonth() + 1)}-${doisDigitos(d.getDate())}`;
+  if (txt === ultimoDia) return;
+  ultimoDia = txt;
+  dataExtenso = fmtData.format(d);
+  if (document.activeElement !== elData) elData.value = txt; // não atrapalha quem está digitando
+}
+// Os limites da tabela do JPL são em UTC; aqui valem os dias inteiros no fuso do visitante.
+const JD_INICIO = Math.max(Efemerides.JD_MIN, Efemerides.jdDeData(new Date(1800, 0, 1)));
+const JD_FIM = Math.min(Efemerides.JD_MAX, Efemerides.jdDeData(new Date(2050, 0, 1)) - 1e-4);
+function irParaData(jd) {
+  estado.jd = Math.min(Math.max(jd, JD_INICIO), JD_FIM);
+  // Refaz a referência das rotações, para a Terra mostrar o lado iluminado certo na nova hora.
+  estado.jdReferencia = estado.jd;
+  estado.giroDias = 0;
+}
+function lerCampoData() {
+  if (!elData.value || !elData.validity.valid) return; // ano ainda pela metade ou fora de 1800 a 2049
+  const [ano, mes, dia] = elData.value.split('-').map(Number);
+  const d = Efemerides.dataDeJd(estado.jd);
+  d.setFullYear(ano, mes - 1, dia); // mantém a hora
+  irParaData(Efemerides.jdDeData(d));
+}
+elData.addEventListener('input', lerCampoData);
+elData.addEventListener('blur', () => { ultimoDia = ''; });
+document.getElementById('mes-antes').addEventListener('click', () => irParaData(estado.jd - 30));
+document.getElementById('mes-depois').addEventListener('click', () => irParaData(estado.jd + 30));
+const irParaHoje = () => irParaData(Efemerides.jdDeData(new Date()));
+document.getElementById('hoje').addEventListener('click', irParaHoje);
+
+// ---------------------------------------------------------------------------------------
+// Rótulos e foco
+// ---------------------------------------------------------------------------------------
+for (const [id, reg] of astros) {
+  const b = document.createElement('button');
+  b.className = 'rotulo';
+  b.type = 'button';
+  b.textContent = reg.dados.nome;
+  b.setAttribute('aria-label', `Ir para ${reg.dados.nome}`);
+  b.style.setProperty('--cor', id === 'sol' ? '#ffc766' : `#${new THREE.Color(COR_ORBITA[id]).getHexString()}`);
+  b.addEventListener('click', () => focar(id));
+  elRotulos.appendChild(b);
+  reg.rotulo = b;
+}
+// O ponto do mundo está atrás do disco do astro? Usado para não escrever nomes por cima dele.
+function encoberto(ponto, reg) {
+  const dAstro = camera.position.distanceTo(reg.grupo.position);
+  if (camera.position.distanceTo(ponto) < dAstro) return false;
+  _q.copy(reg.grupo.position).sub(camera.position).normalize();
+  _r.copy(ponto).sub(camera.position).normalize();
+  return _q.angleTo(_r) < Math.asin(Math.min(reg.raio / dAstro, 1));
+}
+// Quem escreve o nome primeiro quando dois se sobrepõem.
+const PRIORIDADE_NOME = ['terra', 'sol', 'jupiter', 'saturno', 'marte', 'netuno', 'urano', 'venus', 'mercurio'];
+function atualizarRotulos() {
+  const w = innerWidth, h = innerHeight;
+  const emFoco = estado.foco ? astros.get(estado.foco) : null;
+  const escritos = [];
+  const ordem = emFoco ? [estado.foco, ...PRIORIDADE_NOME.filter((x) => x !== estado.foco)] : PRIORIDADE_NOME;
+  for (const id of ordem) {
+    const reg = astros.get(id);
+    const dist = camera.position.distanceTo(reg.grupo.position);
+    const raioPx = (reg.raio / dist) * camera.projectionMatrix.elements[5] * h * 0.5;
+    const marcado = raioPx < 2.5;
+    _p.copy(reg.grupo.position);
+    const tapado = emFoco && emFoco !== reg && encoberto(_p, emFoco);
+    _p.project(camera);
+    const visivel = !tapado && _p.z < 1 && Math.abs(_p.x) < 1.1 && Math.abs(_p.y) < 1.1 && !(estado.foco === id && dist < reg.raio * 12);
+    if (!visivel) { reg.rotulo.style.transform = 'translate(-9999px,0)'; continue; }
+    const x = (_p.x * 0.5 + 0.5) * w, y = (-_p.y * 0.5 + 0.5) * h + (marcado ? 8 : raioPx * 1.15 + 3); // na tela, para valer de qualquer ângulo
+    reg.larguraNome ||= reg.rotulo.offsetWidth;
+    const bate = escritos.some((o) => Math.abs(o.x - x) < (o.l + reg.larguraNome) / 2 - 8 && Math.abs(o.y - y) < 15);
+    if (!bate) escritos.push({ x, y, l: reg.larguraNome });
+    reg.rotulo.classList.toggle('marcado', marcado);
+    reg.rotulo.classList.toggle('sem-texto', bate);
+    reg.rotulo.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`;
+  }
+  // Nome das luas só com o planeta delas em foco; na visão geral seriam ruído.
+  for (const l of luas) {
+    let destino = 'translate(-9999px,0)';
+    if (estado.foco === l.planeta.dados.id && !estado.voo && !estado.trajeto) {
+      l.malha.getWorldPosition(_p);
+      // Atrás do planeta: some, como a própria lua.
+      const dLua = camera.position.distanceTo(_p);
+      const coberta = encoberto(_p, l.planeta);
+      _p.project(camera);
+      const x = (_p.x * 0.5 + 0.5) * w, y = (-_p.y * 0.5 + 0.5) * h;
+      const abaixo = (l.raio / dLua) * camera.projectionMatrix.elements[5] * h * 0.5 + 4;
+      if (_p.z < 1 && !coberta) destino = `translate(${x.toFixed(1)}px, ${(y + abaixo).toFixed(1)}px) translate(-50%, 0)`;
+    }
+    l.rotulo.style.transform = destino;
+  }
+}
+
+function distanciaFoco(reg) {
+  // A ficha ocupa parte da tela: em janela estreita a câmera recua para o astro caber no que sobra.
+  const f = larguraFicha();
+  const livre = f.y ? Math.min(innerWidth, innerHeight - 2 * f.y) : Math.min(innerWidth - 2 * f.x, innerHeight);
+  const recuo = Math.max(1, (innerHeight * 0.9) / Math.max(livre, 120));
+  const aneis = reg.dados.id === 'saturno' || reg.dados.id === 'urano';
+  return reg.raio * (aneis ? 6.5 : 4.2) * recuo;
+}
+
+// De onde a câmera olha o astro: do lado iluminado, um pouco acima e de lado.
+function direcaoFoco(reg) {
+  const id = reg.dados.id;
+  const dirSol = id === 'sol' ? new THREE.Vector3(0.3, 0.25, 1).normalize() : reg.grupo.position.clone().negate().normalize();
+  const lado = new THREE.Vector3(0, 1, 0).cross(dirSol).normalize();
+  const cima = new THREE.Vector3(0, 0.28, 0);
+  if (id === 'saturno') {
+    // A face dos anéis iluminada pelo Sol muda a cada meia órbita; a câmera vai para o lado dela.
+    cima.set(0, 1, 0).applyQuaternion(reg.inclinacao.quaternion);
+    cima.multiplyScalar(cima.dot(dirSol) >= 0 ? 0.3 : -0.3);
+  }
+  return dirSol.multiplyScalar(0.8).add(lado.multiplyScalar(0.55)).add(cima).normalize();
+}
+
+function iniciarVoo(alvoFinal, posFinalFn, duracao) {
+  const deslocInicial = camera.position.clone().sub(controles.target);
+  estado.voo = {
+    t0: performance.now(), duracao: reduzMovimento ? 0 : duracao * (estado.escalaAlvo ? 1.5 : 1),
+    deAlvo: controles.target.clone(), dePos: camera.position.clone(), deDist: deslocInicial.length(), deDir: deslocInicial.normalize(),
+    alvoFinal, posFinalFn
+  };
+}
+
+// Diz, para o planeta em foco, quais luas fogem da proporção real de tamanho.
+const elNotaLuas = document.getElementById('nota-luas');
+function atualizarNotaLuas(id) {
+  const doPlaneta = luas.filter((l) => l.planeta.dados.id === id);
+  elNotaLuas.hidden = !doPlaneta.length;
+  if (!doPlaneta.length) return;
+  if (estado.escalaAlvo) { elNotaLuas.textContent = 'Luas com tamanho e distância reais; afaste a câmera para encontrá-las.'; return; }
+  const nomes = doPlaneta.filter((l) => l.ampliada).map((l) => l.dados.nome);
+  const lista = new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(nomes);
+  const sujeito = doPlaneta.length === 1 ? 'Lua' : 'Luas';
+  if (!nomes.length) elNotaLuas.textContent = `${sujeito} na proporção real de tamanho com o planeta; distância encurtada.`;
+  else if (nomes.length === doPlaneta.length) elNotaLuas.textContent = `${lista}: ampliadas para ficarem visíveis; distância encurtada.`;
+  else elNotaLuas.textContent = `Luas na proporção real de tamanho com o planeta, exceto ${lista}, ${nomes.length > 1 ? 'ampliadas' : 'ampliada'} para ficar${nomes.length > 1 ? 'em visíveis' : ' visível'}; distâncias encurtadas.`;
+}
+
+// O que a câmera acompanha: o planeta, ou o meio do caminho entre ele e a Terra.
+function centroFoco(alvo = new THREE.Vector3()) {
+  const p = astros.get(estado.foco).grupo.position;
+  return estado.trajeto ? alvo.copy(p).add(terra.grupo.position).multiplyScalar(0.5) : alvo.copy(p);
+}
+function tamanhoFoco() {
+  const reg = astros.get(estado.foco);
+  return estado.trajeto ? reg.grupo.position.distanceTo(terra.grupo.position) : reg.raio;
+}
+function posicaoFoco() {
+  const reg = astros.get(estado.foco);
+  if (!estado.trajeto) return reg.grupo.position.clone().add(direcaoFoco(reg).multiplyScalar(distanciaFoco(reg)));
+  // De cima e de lado, com a linha Terra-planeta atravessada na tela.
+  const linha = reg.grupo.position.clone().sub(terra.grupo.position);
+  const lado = new THREE.Vector3(0, 1, 0).cross(linha).normalize();
+  if (lado.z < 0) lado.negate();
+  const livre = Math.max(innerWidth - 2 * larguraFicha().x, 120);
+  const dist = ((linha.length() / 2 + reg.raio + terra.raio) * 1.25 * innerHeight) / (TAN_CAMERA * livre);
+  return centroFoco().add(lado.multiplyScalar(0.5).add(new THREE.Vector3(0, 0.87, 0)).multiplyScalar(dist));
+}
+function ajustarLimites() {
+  controles.minDistance = estado.foco && !estado.trajeto ? astros.get(estado.foco).raio * 1.3 : 8 * (1 - 0.95 * estado.escala);
+}
+function enquadrar(duracao = 1600) {
+  if (!estado.foco) return;
+  ajustarLimites();
+  iniciarVoo(centroFoco, posicaoFoco, duracao);
+}
+function definirTrajeto(sim) {
+  estado.trajeto = sim;
+  document.body.classList.toggle('trajeto', sim);
+  $('sinal-trajeto').setAttribute('aria-pressed', String(sim));
+}
+
+function focar(id) {
+  const reg = astros.get(id);
+  if (!reg) return;
+  estado.foco = id;
+  definirTrajeto(false);
+  atualizarNotaLuas(id);
+  mostrarFicha(reg.dados);
+  document.body.classList.add('focado');
+  // Chega pelo lado iluminado: entre o Sol e o planeta, um pouco acima e de lado.
+  enquadrar();
+  prepararSinal(id);
+}
+
+function visaoGeral() {
+  estado.foco = null;
+  definirTrajeto(false);
+  prepararSinal(null);
+  atualizarNotaLuas(null);
+  mostrarFicha(null);
+  document.body.classList.remove('focado');
+  ajustarLimites();
+  iniciarVoo(() => POSE_GERAL.alvo, () => calcularPoseGeral().clone(), 1600);
+}
+
+const suave = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const _ultimaPosFoco = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+let ultimoTamanho = 1;
+function marcarFoco() {
+  if (!estado.foco) return;
+  centroFoco(_ultimaPosFoco);
+  ultimoTamanho = tamanhoFoco();
+}
+function atualizarCamera() {
+  if (estado.voo) {
+    const v = estado.voo;
+    const k = v.duracao ? Math.min((performance.now() - v.t0) / v.duracao, 1) : 1;
+    const e = suave(k);
+    const alvo = v.alvoFinal(), pos = v.posFinalFn();
+    if (estado.escala > 0.01) {
+      // Entre a visão geral e um planeta em escala real a distância muda centenas de milhares de
+      // vezes. O zoom anda em escala logarítmica, e a câmera se afasta no meio do caminho para o
+      // trajeto ter referência.
+      _d.copy(pos).sub(alvo);
+      const dist = _d.length();
+      const salto = v.deAlvo.distanceTo(alvo);
+      controles.target.lerpVectors(v.deAlvo, alvo, suave(Math.min(k * 1.6, 1)));
+      const d = mistura(v.deDist, dist, e) + salto * 0.8 * Math.pow(Math.sin(Math.PI * k), 2);
+      _d.divideScalar(dist).lerp(v.deDir, 1 - e).normalize().multiplyScalar(k >= 1 ? dist : d);
+      camera.position.copy(controles.target).add(_d);
+    } else {
+      controles.target.lerpVectors(v.deAlvo, alvo, e);
+      camera.position.lerpVectors(v.dePos, pos, e);
+    }
+    if (k >= 1) estado.voo = null;
+    marcarFoco();
+  } else if (estado.foco) {
+    // Acompanha o astro, e aproxima ou afasta junto quando a escala muda.
+    centroFoco(_c);
+    const razao = tamanhoFoco() / ultimoTamanho;
+    _d.copy(camera.position).sub(controles.target).multiplyScalar(razao);
+    controles.target.sub(_ultimaPosFoco).multiplyScalar(razao).add(_c);
+    camera.position.copy(controles.target).add(_d);
+    marcarFoco();
+  }
+  controles.update();
+  // Perto de um planeta em escala real, o plano próximo padrão cortaria o planeta inteiro.
+  const near = estado.escala > 0 ? THREE.MathUtils.clamp(camera.position.distanceTo(controles.target) * 0.02, 1e-7, 0.05) : 0.05;
+  if (Math.abs(near / camera.near - 1) > 0.05) { camera.near = near; camera.updateProjectionMatrix(); }
+  // A linha tem 512 trechos retos: em escala real, vista de perto, passaria longe do planeta.
+  for (const [id, reg] of astros) {
+    if (reg.linha) reg.linha.visible = estado.orbitas !== false && !(estado.escala > 0.5 && id === estado.foco && !estado.trajeto);
+  }
+}
+
+// Clique (sem arrastar) seleciona o astro.
+const raycaster = new THREE.Raycaster();
+let inicioToque = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { inicioToque = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!inicioToque || Math.hypot(e.clientX - inicioToque.x, e.clientY - inicioToque.y) > 6) return;
+  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = raycaster.intersectObjects(alvosClique, false)[0];
+  if (hit) focar(hit.object.userData.id);
+});
+
+const ORDEM = ASTROS.map((a) => a.id);
+const $ = (id) => document.getElementById(id);
+const fmt = (n, casas = 0) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: casas }).format(n);
+
+await proximoQuadro(); // divide a montagem em tarefas curtas
+
+// ---------------------------------------------------------------------------------------
+// Controles: pausa, velocidade, zoom, órbitas, nomes, tela cheia e interface
+// ---------------------------------------------------------------------------------------
+const VELOCIDADES = [[1 / 24, '1 hora/s'], [0.25, '6 horas/s'], [1, '1 dia/s'], [3, '3 dias/s'], [7, '1 semana/s'], [30, '30 dias/s']];
+function pausar(sim) {
+  estado.pausado = sim;
+  $('pausar').setAttribute('aria-label', sim ? 'Retomar' : 'Pausar');
+  $('pausar-forma').setAttribute('d', sim ? 'M8 5l12 7-12 7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
+}
+function definirVelocidade(i) {
+  estado.diasPorSegundo = VELOCIDADES[i][0];
+  $('velocidade-valor').textContent = VELOCIDADES[i][1];
+  $('velocidade').setAttribute('aria-valuetext', VELOCIDADES[i][1]);
+}
+function zoom(fator) {
+  const d = camera.position.clone().sub(controles.target);
+  d.setLength(THREE.MathUtils.clamp(d.length() * fator, controles.minDistance, controles.maxDistance));
+  estado.voo = null;
+  marcarFoco();
+  camera.position.copy(controles.target).add(d);
+}
+function vizinho(passo) {
+  const i = estado.foco ? ORDEM.indexOf(estado.foco) : (passo > 0 ? -1 : 0);
+  focar(ORDEM[(i + passo + ORDEM.length) % ORDEM.length]);
+}
+function alternarTelaCheia() {
+  if (!document.fullscreenEnabled) return;
+  if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+}
+let relogioAviso = 0;
+function avisar(texto) {
+  $('aviso').textContent = texto;
+  $('aviso').hidden = false;
+  clearTimeout(relogioAviso);
+  relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, 2500);
+}
+const TECLAS = {
+  Escape: visaoGeral,
+  ' ': () => pausar(!estado.pausado),
+  ArrowRight: () => vizinho(1),
+  ArrowLeft: () => vizinho(-1),
+  '+': () => zoom(0.85), '=': () => zoom(0.85), '-': () => zoom(1 / 0.85),
+  o: () => {
+    estado.orbitas = estado.orbitas === false;
+    avisar(estado.orbitas ? 'Órbitas visíveis' : 'Órbitas ocultas');
+  },
+  n: () => avisar(document.body.classList.toggle('sem-nomes') ? 'Nomes ocultos' : 'Nomes visíveis'),
+  f: alternarTelaCheia,
+  r: () => alternarEscala(),
+  s: () => enviarSinal(),
+  c: () => abrirComparador(),
+  t: () => { irParaHoje(); avisar('Hoje'); },
+  h: () => { if (document.body.classList.toggle('sem-interface')) avisar('Interface oculta. H mostra de novo.'); }
+};
+addEventListener('keydown', (e) => {
+  if (!medicoes.totalMs || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const alvo = e.target instanceof Element ? e.target : document.body;
+  // No controle de velocidade as setas mudam o valor; em botões e links, Espaço aciona o próprio.
+  if (alvo.closest('input[type=range]') && e.key.startsWith('Arrow')) return;
+  if (alvo.closest('input[type=date]') && e.key !== 'Escape') return; // números e setas são da data
+  if (e.key === ' ' && alvo.closest('button, a')) return;
+  const n = e.key >= '0' && e.key <= '8' && e.key.length === 1 ? Number(e.key) : -1;
+  const acao = n >= 0 ? () => focar(ORDEM[n]) : TECLAS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (!acao) return;
+  e.preventDefault();
+  acao();
+});
+$('pausar').addEventListener('click', () => pausar(!estado.pausado));
+$('velocidade').addEventListener('input', (e) => definirVelocidade(Number(e.target.value)));
+$('anterior').addEventListener('click', () => vizinho(-1));
+$('proximo').addEventListener('click', () => vizinho(1));
+$('fechar').addEventListener('click', visaoGeral);
+$('telacheia').addEventListener('click', alternarTelaCheia);
+$('telacheia').hidden = !document.fullscreenEnabled; // iPhone não permite
+$('abrir-escala').addEventListener('click', () => $('escala').showModal());
+$('fechar-escala').addEventListener('click', () => $('escala').close());
+$('abrir-comparador').addEventListener('click', () => abrirComparador());
+$('fechar-comparador').addEventListener('click', () => $('comparador').close());
+for (const j of document.querySelectorAll('dialog')) j.addEventListener('click', (e) => { if (e.target === j) j.close(); }); // clique fora
+$('escala-real').addEventListener('click', alternarEscala);
+definirVelocidade(2);
+pausar(estado.pausado);
+
+const linkFonte = (f) => `<a href="${f.url}" target="_blank" rel="noopener">${f.nome}</a>`;
+$('escala-fontes').innerHTML = `Fontes: ${Object.values(FONTES).filter((f) => f.url).map(linkFonte).join('; ')}. Consulta em ${FONTES.consulta}.`;
+
+// ---------------------------------------------------------------------------------------
+// Ficha do astro. Comparações com a Terra e tempo da luz são calculados, nunca digitados.
+// ---------------------------------------------------------------------------------------
+const TERRA = ASTROS.find((a) => a.id === 'terra');
+const SOBRESCRITO = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+function linhasDaFicha(d) {
+  const vezes = (campo) => (d === TERRA ? '' : `${fmt(d[campo] / TERRA[campo], d[campo] / TERRA[campo] < 10 ? 2 : d[campo] / TERRA[campo] < 100 ? 1 : 0)} × a da Terra`);
+  const linhas = [['Diâmetro', `${fmt(d.diametro)} km`, vezes('diametro').replace('a da', 'o da')]];
+  if (d.distanciaSol) {
+    const s = (d.distanciaSol * 1e6) / Efemerides.C_KM_S;
+    const min = Math.round(s / 60);
+    linhas.push(
+      ['Distância do Sol', `${fmt(d.distanciaSol, 1)} milhões de km`, `média; ${fmt((d.distanciaSol * 1e6) / Efemerides.UA_KM, 2)} UA`],
+      ['Luz do Sol chega em', min < 60 ? `${fmt(s / 60, 1)} min` : `${Math.floor(min / 60)} h ${min % 60} min`, ''],
+      ['Duração do ano', `${fmt(d.ano, 1)} dias`, d.ano > 400 ? `${fmt(d.ano / TERRA.ano, 1)} anos terrestres` : ''],
+      ['Velocidade orbital', `${fmt(d.velocidadeOrbital, 1)} km/s`, '']
+    );
+  }
+  const h = Math.abs(d.rotacaoH);
+  linhas.push(
+    ['Rotação', h < 100 ? `${fmt(h, 1)} horas` : `${fmt(h / 24, 1)} dias`, d.rotacaoNota || (d.rotacaoH < 0 ? 'em sentido retrógrado' : '')],
+    ['Inclinação do eixo', `${fmt(d.inclinacaoEixo, 3)}°`, d.inclinacaoNota || ''],
+    ['Gravidade', `${fmt(d.gravidade, 1)} m/s²`, vezes('gravidade')],
+    d.temperaturaK
+      ? ['Temperatura', `${fmt(d.temperaturaK - 273.15)} °C`, `${fmt(d.temperaturaK)} K, ${d.temperaturaNota}`]
+      : ['Temperatura', `${fmt(d.temperatura).replace('-', '−')} °C`, 'média']
+  );
+  if (d.luas !== undefined) linhas.push(['Luas conhecidas', fmt(d.luas), '']);
+  let exp = 24, m = d.massa;
+  while (m >= 10) { m /= 10; exp++; }
+  while (m < 1) { m *= 10; exp--; }
+  linhas.push(
+    ['Massa', `${fmt(m, 3)} × 10${String(exp).replace(/\d/g, (x) => SOBRESCRITO[x])} kg`, vezes('massa')],
+    ['Densidade', `${fmt(d.densidade)} kg/m³`, '']
+  );
+  linhas.push(d.atmosfera ? ['Atmosfera', d.atmosfera, ''] : ['Composição', d.composicao, '']);
+  return linhas;
+}
+function mostrarFicha(d) {
+  for (const b of $('astros').querySelectorAll('button')) b.setAttribute('aria-current', String(!!d && b.dataset.id === d.id));
+  $('ficha').hidden = !d;
+  document.body.classList.toggle('com-ficha', !!d);
+  if (!d) return;
+  // Em tela estreita a fila de astros rola: mantém o escolhido à vista.
+  const nav = $('astros-nav'), atual = $('astros').querySelector('[aria-current=true]');
+  if (atual) nav.scrollLeft += atual.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - atual.offsetWidth) / 2;
+  $('ficha-tipo').textContent = d.tipo;
+  $('ficha-nome').textContent = d.nome;
+  $('ficha-descricao').textContent = d.descricao;
+  $('ficha-dados').innerHTML = linhasDaFicha(d).map(([k, v, n]) => `<div><dt>${k}</dt><dd>${v}${n ? `<small>${n}</small>` : ''}</dd></div>`).join('');
+  $('ficha-fontes').innerHTML = `Fontes: ${linkFonte(FONTES[d.fonte])}${d.distanciaSol ? `; posições e sinal: ${linkFonte(FONTES.orbitas)}` : ''}${d.luas ? `; luas: ${linkFonte(FONTES.luas)}` : ''}. Consulta em ${FONTES.consulta}.`;
+  $('ficha').querySelector('.corpo').scrollTop = 0;
+  desenharComparacao(d);
+}
+
+// ---------------------------------------------------------------------------------------
+// Retratos: cada astro é fotografado uma vez com o próprio renderizador, no fim da carga. Servem
+// às miniaturas da barra e à comparação de tamanhos, sem segundo contexto WebGL.
+// ---------------------------------------------------------------------------------------
+const retratos = new Map(); // id -> { disco, barra }
+const DISTANCIA_RETRATO = 2.7;
+const FRACAO_DISCO = 1 / Math.sqrt(DISTANCIA_RETRATO ** 2 - 1) / Math.tan(THREE.MathUtils.degToRad(22.5));
+async function fotografar() {
+  const lado = Math.min(320, innerWidth, innerHeight);
+  const cam = new THREE.PerspectiveCamera(45, 1, 0.05, 4000);
+  const pr = renderer.getPixelRatio();
+  const visiveis = cena.children.map((o) => o.visible);
+  for (const l of luas) l.malha.visible = false;
+  const foto = (reg, dist, tam, recortar) => {
+    cam.position.copy(reg.grupo.position).add(direcaoFoco(reg).multiplyScalar(reg.raio * dist));
+    cam.lookAt(reg.grupo.position);
+    coroa.quaternion.copy(cam.quaternion);
+    renderer.setViewport(0, 0, lado, lado);
+    renderer.setScissor(0, 0, lado, lado);
+    renderer.setScissorTest(true);
+    renderer.render(cena, cam);
+    const c = document.createElement('canvas');
+    c.width = c.height = tam;
+    // Lido na mesma tarefa do desenho: depois dela o navegador descarta o conteúdo do canvas.
+    c.getContext('2d').drawImage(renderer.domElement, 0, renderer.domElement.height - lado * pr, lado * pr, lado * pr, 0, 0, tam, tam);
+    if (!recortar) return c;
+    // Troca o fundo preto por transparência, para a miniatura não aparecer como um quadrado.
+    const ctx = c.getContext('2d');
+    const img = ctx.getImageData(0, 0, tam, tam);
+    const px = img.data;
+    for (let i = 0; i < px.length; i += 4) px[i + 3] = Math.min(255, Math.max(px[i], px[i + 1], px[i + 2]) * 10);
+    ctx.putImageData(img, 0, 0);
+    return c;
+  };
+  for (const [id, reg] of astros) {
+    cena.children.forEach((o) => { o.visible = o === reg.grupo; });
+    const aneis = discosAneis.filter((x) => x.reg === reg && x.disco).map((x) => x.disco);
+    aneis.forEach((x) => { x.visible = false; });
+    if (id === 'sol') coroa.visible = false;
+    const disco = foto(reg, DISTANCIA_RETRATO, 400);
+    aneis.forEach((x) => { x.visible = true; });
+    coroa.visible = true;
+    retratos.set(id, { disco, barra: id === 'saturno' ? foto(reg, 5.6, 96, true) : foto(reg, id === 'sol' ? 3.4 : 3.2, 96, true) });
+    await proximoQuadro();
+  }
+  cena.children.forEach((o, i) => { o.visible = visiveis[i]; });
+  for (const l of luas) l.malha.visible = true;
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
+  for (const a of ASTROS) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.id = a.id;
+    b.setAttribute('aria-current', 'false');
+    const c = retratos.get(a.id).barra;
+    c.setAttribute('aria-hidden', 'true');
+    b.append(c, a.nome);
+    b.addEventListener('click', () => focar(a.id));
+    li.append(b);
+    $('astros').append(li);
+  }
+}
+
+function desenharComparacao(d) {
+  const outro = d === TERRA ? ASTROS.find((a) => a.id === 'jupiter') : TERRA;
+  const r = d.diametro / outro.diametro;
+  $('comparar-titulo').textContent = `${d.nome} e ${outro.nome}`;
+  const cv = $('comparar-tela');
+  cv.setAttribute('aria-label', `Comparação de tamanho: o diâmetro ${deAstro(d)} é ${fmt(r, 2)} vezes o ${deAstro(outro)}.`);
+  const L = 312, A = 130;
+  cv.width = L * 2; cv.height = A * 2;
+  const ctx = cv.getContext('2d');
+  ctx.scale(2, 2);
+  ctx.fillStyle = '#a9aec0';
+  ctx.font = '12px system-ui, sans-serif';
+  // O Sol não cabe: aparece só um arco dele, com a Terra em 3 pixels.
+  const maior = d.id === 'sol' ? 3 * r : 112;
+  const dA = r >= 1 ? maior : maior * r, dB = dA / r;
+  const desenha = (id, cx, cy, diam) => {
+    const foto = retratos.get(id)?.disco;
+    if (!foto) return;
+    const lado = diam / FRACAO_DISCO;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, diam / 2, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(foto, cx - lado / 2, cy - lado / 2, lado, lado);
+    ctx.restore();
+  };
+  const xA = d.id === 'sol' ? 150 - dA / 2 : dA / 2 + 2;
+  desenha(d.id, xA, A / 2, dA);
+  const xB = xA + dA / 2 + 22 + dB / 2;
+  desenha(outro.id, xB, A / 2, dB);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(outro.nome, xB + dB / 2 + 8, A / 2);
+}
+
+await proximoQuadro(); // divide a montagem em tarefas curtas
+
+// ---------------------------------------------------------------------------------------
+// Atraso de sinal: o pulso sai da Terra, chega ao planeta e volta. Cada trecho dura sempre
+// DURACAO_IDA segundos na tela; quantas vezes isso é mais rápido que a luz aparece na ficha.
+// ---------------------------------------------------------------------------------------
+const DURACAO_IDA = 4;
+const sinal = { id: null, t0: null }; // t0: início do pulso em ms; null = parado
+const linhaSinal = new THREE.Line(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)),
+  new THREE.LineBasicMaterial({ color: 0x7fe7c4, transparent: true, opacity: 0.45, depthWrite: false })
+);
+linhaSinal.frustumCulled = false;
+const pulso = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: (() => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.22, '#c9fff0'); g.addColorStop(0.45, '#7fe7c466'); g.addColorStop(1, '#7fe7c400');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(cv);
+  })(),
+  transparent: true, depthWrite: false, sizeAttenuation: false, blending: THREE.AdditiveBlending
+}));
+pulso.scale.setScalar(0.045);
+linhaSinal.visible = pulso.visible = false;
+cena.add(linhaSinal, pulso);
+
+function tempoLongo(s) {
+  const total = Math.round(s);
+  const h = Math.floor(total / 3600), min = Math.floor((total % 3600) / 60), seg = total % 60;
+  if (h) return `${h} h ${doisDigitos(min)} min`;
+  return min ? `${min} min ${doisDigitos(seg)} s` : `${seg} s`;
+}
+const escrever = (id, txt) => { if ($(id).textContent !== txt) $(id).textContent = txt; };
+function prepararSinal(id) {
+  const vale = id && id !== 'sol' && id !== 'terra';
+  sinal.id = vale ? id : null;
+  sinal.t0 = null;
+  $('sinal').hidden = !vale;
+  linhaSinal.visible = !!vale;
+  if (!vale) { pulso.visible = false; return; }
+  const nome = astros.get(id).dados.nome;
+  $('sinal-titulo').textContent = `Sinal de rádio da Terra até ${nome}`;
+  const [a, b] = $('trilho').querySelectorAll('canvas');
+  for (const [cv, quem] of [[a, 'terra'], [b, id]]) {
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, 96, 96);
+    if (retratos.has(quem)) ctx.drawImage(retratos.get(quem).barra, 0, 0, 96, 96);
+  }
+  // O primeiro pulso sai sozinho quando a câmera chega; com movimento reduzido, só pelo botão.
+  if (!reduzMovimento) sinal.t0 = performance.now() + 1800;
+}
+function enviarSinal() {
+  if (!sinal.id) { avisar('Abra um planeta para enviar o sinal'); return; }
+  sinal.t0 = performance.now();
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _u = new THREE.Vector3();
+function atualizarSinal(agora) {
+  if (!sinal.id) return;
+  const reg = astros.get(sinal.id);
+  const { distanciaKm, idaS, idaVoltaS } = Efemerides.atrasoSinal(sinal.id, estado.jd);
+  escrever('sinal-ida', tempoLongo(idaS));
+  escrever('sinal-volta', tempoLongo(idaVoltaS));
+  escrever('sinal-distancia', `Distância em ${dataExtenso}: ${fmt(distanciaKm / 1e6, 1)} milhões de km.`);
+
+  // De superfície a superfície. A linha parte do planeta, para não tremer em escala real.
+  _u.copy(reg.grupo.position).sub(terra.grupo.position).normalize();
+  _a.copy(terra.grupo.position).addScaledVector(_u, terra.raio);
+  _b.copy(reg.grupo.position).addScaledVector(_u, -reg.raio);
+  linhaSinal.position.copy(_b);
+  const pos = linhaSinal.geometry.attributes.position;
+  pos.setXYZ(1, _a.x - _b.x, _a.y - _b.y, _a.z - _b.z);
+  pos.needsUpdate = true;
+
+  const t = sinal.t0 === null ? -1 : (agora - sinal.t0) / 1000 / DURACAO_IDA; // 0 a 1 ida, 1 a 2 volta
+  const ativo = t >= 0 && t <= 2;
+  pulso.visible = ativo;
+  const vezes = fmt(Number((idaS / DURACAO_IDA).toPrecision(2)));
+  const ponto = $('trilho').children[1];
+  if (ativo) {
+    const f = t <= 1 ? t : 2 - t;
+    pulso.position.lerpVectors(_a, _b, f);
+    ponto.style.cssText = `opacity:1;transform:translateX(${(f * ($('trilho').clientWidth - 76)).toFixed(1)}px)`;
+    escrever('sinal-estado', `${t <= 1 ? 'Indo' : 'Voltando'}: ${tempoLongo(t * idaS)}. Animação cerca de ${vezes} vezes mais rápida que a luz.`);
+  } else {
+    ponto.style.opacity = 0;
+    escrever('sinal-estado', t > 2 ? `O sinal voltou à Terra depois de ${tempoLongo(idaVoltaS)}.` : `A animação é cerca de ${vezes} vezes mais rápida que a luz.`);
+  }
+}
+$('sinal-enviar').addEventListener('click', enviarSinal);
+$('sinal-trajeto').addEventListener('click', () => {
+  definirTrajeto(!estado.trajeto);
+  enquadrar();
+  if (estado.trajeto && !reduzMovimento) sinal.t0 = performance.now() + 1700;
+});
+
+// ---------------------------------------------------------------------------------------
+// Comparador: dois astros na mesma escala, com os números da ficha
+// ---------------------------------------------------------------------------------------
+for (const id of ['comparar-a', 'comparar-b']) {
+  $(id).innerHTML = ASTROS.map((a) => `<option value="${a.id}">${a.nome}</option>`).join('');
+  $(id).addEventListener('change', () => comparar());
+}
+const deAstro = (d) => (d.id === 'sol' ? 'do Sol' : d.id === 'terra' ? 'da Terra' : `de ${d.nome}`);
+function abrirComparador() {
+  const a = estado.foco || 'terra';
+  $('comparar-a').value = a;
+  $('comparar-b').value = a === 'terra' ? 'jupiter' : 'terra';
+  $('comparador').showModal();
+  comparar();
+}
+function comparar() {
+  const [a, b] = ['comparar-a', 'comparar-b'].map((id) => ASTROS.find((x) => x.id === $(id).value));
+  const cv = $('comparador-tela');
+  const L = cv.clientWidth, A = cv.clientHeight;
+  cv.width = L * 2; cv.height = A * 2;
+  const ctx = cv.getContext('2d');
+  ctx.scale(2, 2);
+  const cabe = Math.min(A - 14, L / 2 - 16);
+  const maior = Math.max(a.diametro, b.diametro);
+  let pequeno = false;
+  [a, b].forEach((d, i) => {
+    const diam = (cabe * d.diametro) / maior, cx = L * (0.25 + 0.5 * i), cy = A / 2;
+    const lado = diam / FRACAO_DISCO;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, diam / 2, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(retratos.get(d.id).disco, cx - lado / 2, cy - lado / 2, lado, lado);
+    ctx.restore();
+    if (diam < 8) {
+      pequeno = true;
+      ctx.strokeStyle = '#7fe7c4';
+      ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+  const [M, m] = a.diametro >= b.diametro ? [a, b] : [b, a];
+  const r = M.diametro / m.diametro;
+  const frase = a === b ? 'Escolha dois astros diferentes.' : `Diâmetro ${deAstro(M)}: ${fmt(r, r < 10 ? 2 : r < 100 ? 1 : 0)} vezes o ${deAstro(m)}`;
+  $('comparador-frase').textContent = frase;
+  cv.setAttribute('aria-label', frase);
+  const [la, lb] = [a, b].map((d) => new Map(linhasDaFicha(d)));
+  const campos = [...new Set([...la.keys(), ...lb.keys()])].filter((c) => c !== 'Atmosfera' && c !== 'Composição');
+  $('comparador-dados').innerHTML = `<thead><tr><th scope="col"><span hidden>Dado</span></th><th scope="col">${a.nome}</th><th scope="col">${b.nome}</th></tr></thead><tbody>${
+    campos.map((c) => `<tr><th scope="row">${c}</th><td>${la.get(c) ?? 'não se aplica'}</td><td>${lb.get(c) ?? 'não se aplica'}</td></tr>`).join('')}</tbody>`;
+  const notas = ['Os dois discos estão na mesma escala.'];
+  if (pequeno) notas.push('O círculo verde só marca onde está o astro menor.');
+  if (a.id === 'saturno' || b.id === 'saturno') notas.push('Saturno aparece sem os anéis.');
+  const fontes = [...new Set([a, b].flatMap((d) => [d.fonte, ...(d.luas ? ['luas'] : [])]))];
+  $('comparador-nota').innerHTML = `${notas.join(' ')} Fontes: ${fontes.map((x) => linkFonte(FONTES[x])).join('; ')}. Consulta em ${FONTES.consulta}.`;
+}
+
+// ---------------------------------------------------------------------------------------
+// Gaveta da ficha no celular: recolhida, média ou alta. Arrastar ajusta; tocar na alça alterna.
+// ---------------------------------------------------------------------------------------
+{
+  const topo = $('ficha').querySelector('.topo');
+  const base = 142; // altura da barra inferior no celular
+  const alturas = () => [66, innerHeight * 0.4, innerHeight - base - 110];
+  let nivel = 1, arrasto = null, arrastou = false;
+  const aplicar = (n) => {
+    nivel = n;
+    $('ficha').style.setProperty('--gaveta', `${Math.round(alturas()[n])}px`);
+    medidaFicha = null;
+    enquadrar(500);
+  };
+  topo.addEventListener('pointerdown', (e) => {
+    arrastou = false;
+    if (innerWidth > 640 || e.target.closest('.icone')) return;
+    arrasto = { y: e.clientY, h: $('ficha').offsetHeight };
+    topo.setPointerCapture(e.pointerId);
+  });
+  topo.addEventListener('pointermove', (e) => {
+    if (!arrasto) return;
+    if (Math.abs(e.clientY - arrasto.y) > 5) arrastou = true;
+    const [min, , max] = alturas();
+    if (arrastou) $('ficha').style.setProperty('--gaveta', `${THREE.MathUtils.clamp(arrasto.h + arrasto.y - e.clientY, min, max)}px`);
+  });
+  const soltar = () => {
+    if (!arrasto) return;
+    arrasto = null;
+    const h = $('ficha').offsetHeight;
+    if (arrastou) aplicar(alturas().reduce((m, x, i, v) => (Math.abs(x - h) < Math.abs(v[m] - h) ? i : m), 0));
+    else aplicar(nivel === 1 ? 2 : 1); // toque simples: a captura do ponteiro tira o clique da alça
+  };
+  topo.addEventListener('pointerup', soltar);
+  topo.addEventListener('pointercancel', () => { arrasto = null; aplicar(nivel); });
+  $('puxador').addEventListener('click', (e) => { if (e.detail === 0) aplicar((nivel + 1) % 3); }); // teclado
+}
+
+// ---------------------------------------------------------------------------------------
+// Qualidade conforme a GPU: se o quadro médio passar de 30 ms, desenha com menos pixels. Só
+// desce, para a imagem não ficar alternando.
+// ---------------------------------------------------------------------------------------
+const ritmo = { soma: 0, n: 0 };
+function vigiarRitmo(ms) {
+  if (ms > 250) { ritmo.soma = ritmo.n = 0; return; } // aba coberta ou travada por outro motivo
+  ritmo.soma += ms;
+  if (++ritmo.n < 90) return;
+  const media = ritmo.soma / ritmo.n;
+  ritmo.soma = ritmo.n = 0;
+  medicoes.quadroMs = Math.round(media * 10) / 10;
+  const pr = renderer.getPixelRatio();
+  if (media < 30 || pr <= 0.75) return;
+  renderer.setPixelRatio(Math.max(0.75, pr * 0.8));
+  estrelas.material.uniforms.uPixel.value = renderer.getPixelRatio();
+  medicoes.pixelRatio = renderer.getPixelRatio();
+}
+
+// Com a ficha aberta, o centro da imagem se desloca para o meio da área livre.
+const desloc = { x: 0, y: 0 };
+function atualizarDeslocamento() {
+  let ax = 0, ay = 0;
+  if (estado.foco && !document.body.classList.contains('sem-interface')) {
+    const c = larguraFicha();
+    ax = c.x; ay = c.y;
+  }
+  const k = reduzMovimento ? 1 : 0.1;
+  desloc.x += (ax - desloc.x) * k;
+  desloc.y += (ay - desloc.y) * k;
+  if (Math.abs(desloc.x) < 0.5 && Math.abs(desloc.y) < 0.5 && !ax && !ay) {
+    if (camera.view) { desloc.x = desloc.y = 0; camera.clearViewOffset(); }
+  } else {
+    camera.setViewOffset(innerWidth, innerHeight, desloc.x, desloc.y, innerWidth, innerHeight);
+  }
+}
+// Medida guardada: ler o layout a cada quadro forçaria recálculo.
+let medidaFicha = null;
+function larguraFicha() {
+  if (!medidaFicha) {
+    const r = $('ficha').getBoundingClientRect();
+    medidaFicha = r.width >= innerWidth * 0.9 ? { x: 0, y: (innerHeight - r.top) / 2 } : { x: r.width / 2, y: 0 };
+  }
+  return medidaFicha;
+}
+
+addEventListener('resize', () => {
+  const eraRetrato = camera.aspect < 1;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  medidaFicha = null;
+  if (eraRetrato !== camera.aspect < 1) { if (estado.foco) enquadrar(500); else visaoGeral(); }
+});
+
+// ---------------------------------------------------------------------------------------
+// Laço
+// ---------------------------------------------------------------------------------------
+let ultimo = performance.now();
+let quadros = 0;
+function quadro(agora) {
+  vigiarRitmo(agora - ultimo);
+  const dt = Math.min((agora - ultimo) / 1000, 0.1);
+  ultimo = agora;
+  if (!estado.pausado) {
+    estado.jd += dt * estado.diasPorSegundo;
+    // Acima de 1 dia por segundo as rotações não aceleram mais: virariam um borrão.
+    estado.giroDias += dt * Math.min(estado.diasPorSegundo, 1);
+    if (estado.jd >= JD_FIM) { estado.jd = JD_FIM; pausar(true); }
+  }
+  // Com movimento reduzido, o Sol fica quase parado.
+  const tempoReal = (agora / 1000) * (reduzMovimento ? 0.1 : 1);
+  if (Math.abs(estado.jd - jdOrbitas) > 3650) desenharOrbitas(); // as elipses mudam pouco por década
+  atualizarEscala(agora);
+  atualizarAstros(estado.jd, tempoReal);
+  coroa.quaternion.copy(camera.quaternion);
+  atualizarCamera();
+  atualizarDeslocamento();
+  atualizarData();
+  atualizarSinal(agora);
+  renderer.render(cena, camera);
+  atualizarRotulos();
+  quadros++;
+}
+
+// ---------------------------------------------------------------------------------------
+// Continentes: decodifica o texto compacto (ver ferramentas/converter-continentes.py) e
+// desenha a máscara de terra num canvas equirretangular.
+// ---------------------------------------------------------------------------------------
+function decodificarContinentes(txt) {
+  const ALFA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const valor = new Int8Array(128);
+  for (let i = 0; i < ALFA.length; i++) valor[ALFA.charCodeAt(i)] = i;
+  return txt.split('|').map((s) => {
+    let i = 0, x = 0, y = 0;
+    const pts = [];
+    const ler = () => {
+      let z = 0, desloc = 0, d;
+      do { d = valor[s.charCodeAt(i++)]; z |= (d & 31) << desloc; desloc += 5; } while (d & 32);
+      return (z >>> 1) ^ -(z & 1);
+    };
+    while (i < s.length) { x += ler(); y += ler(); pts.push(x / 10 - 180, y / 10 - 90); }
+    return pts;
+  });
+}
+function mascaraTerra(largura) {
+  const altura = largura / 2;
+  const cv = document.createElement('canvas');
+  cv.width = largura; cv.height = altura;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, largura, altura);
+  // Borda suave: o shader usa o degradê para achar a costa e a água rasa.
+  ctx.filter = `blur(${Math.max(1, Math.round(largura / 1024))}px)`;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  for (const anel of decodificarContinentes(CONTINENTES)) {
+    for (let i = 0; i < anel.length; i += 2) {
+      const x = ((anel[i] + 180) / 360) * largura;
+      const y = ((90 - anel[i + 1]) / 180) * altura;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+  ctx.fill('evenodd');
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = THREE.RepeatWrapping;
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+await proximoQuadro(); // divide a montagem em tarefas curtas
+
+// ---------------------------------------------------------------------------------------
+// Partida: compila tudo de forma assíncrona, mostra a cena e gera as superfícies uma a uma.
+// ---------------------------------------------------------------------------------------
+const LON_MANCHA = 0.9; // radianos, na textura de Júpiter
+const pronto = (async () => {
+  const t0 = performance.now();
+  atualizarAstros(estado.jd, 0);
+  // Face que cada um mostra na abertura: Júpiter com a Grande Mancha Vermelha, Marte com Valles
+  // Marineris. A longitude real na data não é modelada; é escolha de enquadramento.
+  const mostrarFace = (id, x, z) => {
+    const reg = astros.get(id);
+    const dir = direcaoFoco(reg).applyQuaternion(reg.inclinacao.quaternion.clone().invert());
+    reg.giroInicial = Math.atan2(-dir.z, dir.x) - Math.atan2(-z, x);
+  };
+  mostrarFace('jupiter', -Math.cos(LON_MANCHA), Math.sin(LON_MANCHA));
+  const lonMarte = THREE.MathUtils.degToRad(-55);
+  mostrarFace('marte', Math.cos(lonMarte), -Math.sin(lonMarte));
+  progresso(0.05, 'Compilando os shaders');
+  await adiantarCompilacao([
+    ASSAR_VIA_LACTEA, ASSAR_SOL, ASSAR_TERRA, ASSAR_TERRA_EXTRA, ASSAR_NUVENS, ASSAR_JUPITER, ASSAR_SATURNO, ASSAR_MERCURIO,
+    ASSAR_VENUS, ASSAR_MARTE, ASSAR_URANO, ASSAR_NETUNO, ASSAR_LUA, ASSAR_IO, ASSAR_EUROPA, ASSAR_ROCHA
+  ]);
+  // Um objeto por vez, cedendo a vez ao navegador: tudo junto passava de 200 ms no celular.
+  let pausa = performance.now();
+  for (const objeto of [...cena.children]) {
+    renderer.compile(objeto, camera, cena);
+    if (performance.now() - pausa > 20) { await proximoQuadro(); pausa = performance.now(); }
+  }
+  await renderer.compileAsync(cena, camera);
+  medicoes.compilarMs = Math.round(performance.now() - t0);
+
+  const T = QUALIDADE.tex;
+  const uMapa = (id, tex) => { astros.get(id).malha.material.uniforms.uMapa.value = tex; };
+  const etapas = [
+    ['Via Láctea', async () => { materialViaLactea.uniforms.uMapa.value = await assar('via-lactea', ASSAR_VIA_LACTEA, {}, T, T / 2); }],
+    ['Sol', async () => { sol.malha.material.uniforms.uGranulos.value = await assar('sol', ASSAR_SOL, {}, T, T / 2); }],
+    ['Terra', async () => {
+      const m = mascaraTerra(T);
+      const u = terra.malha.material.uniforms;
+      u.uMapa.value = await assar('terra', ASSAR_TERRA, { uTerra: { value: m } }, T, T / 2);
+      u.uExtra.value = await assar('terra-extra', ASSAR_TERRA_EXTRA, { uTerra: { value: m } }, T, T / 2);
+      m.dispose();
+    }],
+    ['nuvens da Terra', async () => {
+      const t = await assar('nuvens', ASSAR_NUVENS, {}, T, T / 2);
+      materialNuvens.uniforms.uNuvens.value = t;
+      terra.malha.material.uniforms.uNuvens.value = t;
+    }],
+    ['Júpiter', async () => {
+      astros.get('jupiter').malha.material.uniforms.uMapa.value =
+        await assar('jupiter', ASSAR_JUPITER, { uMancha: { value: new THREE.Vector2(LON_MANCHA, -22.5) } }, T, T / 2);
+    }],
+    ['Saturno', async () => { saturno.malha.material.uniforms.uMapa.value = await assar('saturno', ASSAR_SATURNO, {}, T / 2, T / 4); }],
+    ['Mercúrio', async () => { uMapa('mercurio', await assar('mercurio', ASSAR_MERCURIO, {}, T, T / 2, true)); }],
+    ['Vênus', async () => { uMapa('venus', await assar('venus', ASSAR_VENUS, {}, T / 2, T / 4)); }],
+    ['Marte', async () => { uMapa('marte', await assar('marte', ASSAR_MARTE, {}, T, T / 2, true)); }],
+    ['Urano', async () => { uMapa('urano', await assar('urano', ASSAR_URANO, {}, T / 4, T / 8)); }],
+    ['Netuno', async () => { uMapa('netuno', await assar('netuno', ASSAR_NETUNO, {}, T / 2, T / 4)); }],
+    ['luas', async () => {
+      const proprias = {
+        lua: await assar('lua', ASSAR_LUA, {}, T / 2, T / 4, true),
+        io: await assar('io', ASSAR_IO, {}, T / 4, T / 8, true),
+        europa: await assar('europa', ASSAR_EUROPA, {}, T / 4, T / 8, true)
+      };
+      const rocha = await assar('rocha', ASSAR_ROCHA, {}, T / 2, T / 4, true);
+      for (const l of luas) if (l.dados.id !== 'tita') l.malha.material.uniforms.uMapa.value = proprias[l.dados.id] || rocha;
+    }]
+  ];
+  for (let i = 0; i < etapas.length; i++) {
+    progresso(0.1 + (0.9 * i) / etapas.length, `Gerando a superfície: ${etapas[i][0]}`);
+    await etapas[i][1]();
+  }
+  progresso(0.97, 'Preparando as miniaturas');
+  await esperarGpu();
+  atualizarAstros(estado.jd, 0);
+  await fotografar();
+  // Tecla apertada durante a carga abre a ficha antes de existirem os retratos: refaz.
+  if (estado.foco) focar(estado.foco);
+  progresso(1, 'Pronto');
+  // O laço só começa agora: antes, a tela de carregamento cobre tudo e a GPU fica para a geração.
+  ultimo = performance.now();
+  renderer.setAnimationLoop(quadro);
+  await proximoQuadro();
+  medicoes.totalMs = Math.round(performance.now() - t0);
+  const tela = document.getElementById('carregando');
+  tela.classList.add('saindo');
+  setTimeout(() => tela.remove(), 700);
+})();
+
+// Gancho para os testes automáticos (PRD, seção 7).
+window.__teste = {
+  Efemerides, ASTROS, FONTES, estado, medicoes, pronto, focar, visaoGeral,
+  get quadros() { return quadros; },
+  renderer, cena, camera, astros, luas, controles, sinal, pulso
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Quadros de terceiros, só para consulta: nunca versionar nem publicar
+referencias/
+
+# Documentos internos do projeto
+CLAUDE.md
+PRD.md
+TODO.md
+
+.env
+.env.*
+.vercel/
+__pycache__/
+*.pyc
