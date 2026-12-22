@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Data de Atualização: 22-12-2026_Versão 1.07 -->
+<!-- Data de Atualização: 22-12-2026_Versão 1.08 -->
 <!-- Fonte da página. O index.html publicado é gerado a partir daqui por ferramentas/montar.mjs. -->
 <html lang="pt-BR">
 <head>
@@ -85,7 +85,13 @@
   #astros button:hover { color: var(--texto); background: #ffffff0f; }
   #astros button[aria-current=true] { color: var(--texto); border-bottom-color: var(--sinal); border-radius: 8px 8px 0 0; }
   #astros canvas { width: 40px; height: 40px; }
-  #telacheia { justify-self: end; }
+  #canto { display: flex; align-items: center; gap: 4px; justify-self: end; }
+  #telacheia { margin-left: 8px; }
+  #redes { display: flex; gap: 4px; }
+  /* Sem borda nem fundo: as redes ficam à vista, mas atrás dos controles em importância. */
+  .rede { display: grid; place-items: center; width: 32px; height: 40px; border-radius: 8px; color: var(--texto-2); }
+  .rede:hover { color: var(--sinal); }
+  .rede svg { width: 18px; height: 18px; }
 
   /* Ficha do astro */
   #ficha {
@@ -210,6 +216,10 @@
     #marca h1 { font-size: 21px; }
     #barra { grid-template-columns: 1fr auto; padding: 30px 14px 10px; gap: 6px 12px; }
     #astros-nav { grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    /* Na barra estreita não cabem: vão para o canto do título, que fica livre. */
+    #redes { position: fixed; top: 9px; right: 10px; }
+    #telacheia { margin-left: 0; }
+    #tempo { gap: 8px; }
     #ficha { top: auto; left: 0; bottom: 142px; width: auto; border-left: 0; border-top: 1px solid #ffffff1f; border-radius: 14px 14px 0 0; }
     #ficha .topo { padding: 12px 16px 2px; }
     #ficha .corpo { padding: 0 16px 18px; display: flex; flex-direction: column; }
@@ -232,7 +242,7 @@
     #puxador::before { content: ''; display: block; width: 44px; height: 4px; margin: 9px auto 0; border-radius: 2px; background: #ffffff59; }
   }
   @media (min-width: 641px) { body.com-ficha #barra { right: 356px; } }
-  @media (min-width: 641px) and (max-width: 1300px) {
+  @media (min-width: 641px) and (max-width: 1440px) {
     body.com-ficha #barra { grid-template-columns: 1fr auto; }
     body.com-ficha #astros-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   }
@@ -313,7 +323,13 @@
     <output id="velocidade-valor" for="velocidade"></output>
   </div>
   <div id="astros-nav"><ul id="astros"></ul></div>
-  <button class="icone" id="telacheia" type="button" aria-label="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  <div id="canto">
+    <div id="redes">
+      <a class="rede" href="https://www.linkedin.com/in/nelsonggeraidine" target="_blank" rel="noopener" title="LinkedIn" aria-label="LinkedIn do autor (abre em nova aba)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 2h16a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm1 8v9h3v-9H5Zm1.5-5a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5ZM10 10v9h3v-4.75c0-1.25.5-2 1.5-2s1.5.75 1.5 2V19h3v-5.5c0-2.5-1.3-3.7-3.2-3.7-1.4 0-2.3.7-2.8 1.5V10h-3Z"/></svg></a>
+      <a class="rede" href="https://www.instagram.com/nelsonggeraidine" target="_blank" rel="noopener" title="Instagram" aria-label="Instagram do autor (abre em nova aba)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.3" fill="currentColor" stroke="none"/></svg></a>
+    </div>
+    <button class="icone" id="telacheia" type="button" aria-label="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  </div>
 </nav>
 
 <dialog id="escala" class="janela" aria-labelledby="escala-titulo">
